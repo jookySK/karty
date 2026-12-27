@@ -55,6 +55,8 @@ export class CardStore {
   }
   /** Pridá všetky karty naraz, alebo pri chybe žiadnu. */
   addAll(cards) { return this.#write([...this.cards, ...cards]); }
+  /** Zmení sa pri každej úprave kariet, nie pri ich použití. */
+  signature() { return JSON.stringify(this.cards.map(({ lastUsed, ...card }) => card).sort((a, b) => (a.id < b.id ? -1 : 1))); }
   delete(id) { return this.#write(this.cards.filter((card) => card.id !== id)); }
   markUsed(id, time = Date.now()) {
     const card = this.find(id);
@@ -71,6 +73,29 @@ export class CardStore {
       return false;
     }
   }
+}
+
+// MARK: Záloha
+
+export const backupText = (cards, time = Date.now()) => JSON.stringify({ app: 'karty', version: 1, created: new Date(time).toISOString(), cards }, null, 1);
+
+/** Karty zo súboru zálohy, alebo null, keď to nie je naša záloha. */
+export function readBackup(text) {
+  try {
+    const backup = JSON.parse(text);
+    return backup?.app === 'karty' && Array.isArray(backup.cards) && backup.cards.every(valid) ? backup.cards : null;
+  } catch { return null; }
+}
+
+/** Čo zo zálohy chýba. Karty v telefóne sa nikdy neprepíšu. */
+export function missingCards(backup, cards) {
+  const have = new Set(cards.map((card) => card.number));
+  const ids = new Set(cards.map((card) => card.id));
+  return backup.filter((card) => {
+    if (have.has(card.number) || ids.has(card.id)) return false;
+    have.add(card.number); ids.add(card.id);
+    return true;
+  });
 }
 
 /** Medzery a pomlčky z číselného kódu neukladáme, iný text nemeníme. */

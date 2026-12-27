@@ -1,5 +1,6 @@
 import { KINDS, encode, problem, guessKind, ridges, runs, decodeImage } from './codes.js';
-import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel } from './store.js';
+import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel, backupText, readBackup, missingCards } from './store.js';
+import { decodeQR } from './qr.js';
 import { logoFor } from './logos.js';
 
 const app = document.getElementById('app');
@@ -80,13 +81,13 @@ function codeView(card, height, square) {
 
 function onLeave(action) { const before = cleanup; cleanup = () => { before(); action(); }; }
 
-function ask({ title, text, action, danger }) {
+function ask({ title, text, action, danger, cancel = danger }) {
   return new Promise((resolve) => {
     const finish = (value) => { dialog.close(); dialog.remove(); resolve(value); };
     const dialog = h('dialog', { 'aria-labelledby': 'dialog-title', oncancel: (event) => { event.preventDefault(); finish(false); } },
       h('h2', { id: 'dialog-title' }, title), h('p', {}, text),
       h('button', { type: 'button', className: `wide ${danger ? 'danger' : ''}`, onclick: () => finish(true) }, action),
-      danger && h('button', { type: 'button', className: 'wide', onclick: () => finish(false) }, 'Zrušiť'));
+      cancel && h('button', { type: 'button', className: 'wide', onclick: () => finish(false) }, 'Zrušiť'));
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -151,7 +152,7 @@ function homeView() {
   if (!store.cards.length) return emptyView();
   const recent = store.sorted()[0];
   const content = h('div', { className: 'screen' });
-  const fill = () => content.replaceChildren(...(query.trim() ? results() : overview(recent, fill)));
+  const fill = () => content.replaceChildren(...(query.trim() ? results() : overview(recent, fill)).filter(Boolean));
   const input = h('input', {
     type: 'search', placeholder: 'Hľadať kartu', 'aria-label': 'Hľadať kartu', value: query, autocomplete: 'off', enterKeyHint: 'search',
     oninput: () => { query = input.value; fill(); scrollTo(0, 0); },
@@ -173,13 +174,82 @@ function overview(recent, refresh) {
   select.value = order === 'name' ? 'name' : 'recent';
   return [
     h('h1', {}, 'Karty'),
+    backupReminder(refresh),
     h('button', { type: 'button', className: `card featured ${recent.color}`, onclick: () => go(`/karta/${recent.id}`) },
       ridgesView(recent.number),
       h('span', { className: 'head' }, h('span', { className: 'name' }, recent.name), logoPlate(recent.name) || h('span', {}, recent.lastUsed ? 'Naposledy použitá' : 'Nová karta')),
       h('span', { className: 'code' }, codeView(recent, 92, 180), h('span', { className: 'number small' }, printedNumber(recent.number)))),
     h('div', { className: 'section' }, h('h2', {}, 'Všetky karty'), select),
     grid(store.sorted(select.value)),
+    backupView(refresh),
   ];
+}
+
+// MARK: Záloha
+
+const BACKUP = 'karty-zaloha';
+const backupState = () => { try { return JSON.parse(localStorage.getItem(BACKUP)) ?? {}; } catch { return {}; } };
+const setBackupState = (change) => { try { localStorage.setItem(BACKUP, JSON.stringify({ ...backupState(), ...change })); } catch { /* pripomenieme znova */ } };
+const isBackedUp = () => backupState().signature === store.signature();
+const DAY = 86400000;
+
+/** Webová aplikácia nesmie zapisovať súbory sama, preto stačí jedno ťuknutie a zvyšok urobí systém. */
+async function backUp(refresh) {
+  const signature = store.signature();
+  const time = Date.now();
+  const file = new File([backupText(store.cards, time)], `karty-zaloha-${new Date(time).toLocaleDateString('sv')}.json`, { type: 'application/json' });
+  try {
+    if (navigator.canShare?.({ files: [file] }) && isAppleMobile()) await navigator.share({ files: [file] });
+    else {
+      const url = URL.createObjectURL(file);
+      h('a', { href: url, download: file.name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') ask({ title: 'Zálohu sa nepodarilo uložiť', text: 'Skús to znova.', action: 'OK' });
+    return;
+  }
+  setBackupState({ signature, time });
+  refresh();
+}
+
+function restoreButton(label, style = '') {
+  const file = h('input', {
+    type: 'file', accept: '.json,application/json', className: 'hidden restore', tabIndex: -1, 'aria-hidden': 'true',
+    onchange: async () => {
+      const chosenFile = file.files[0];
+      file.value = '';
+      if (!chosenFile) return;
+      const backup = readBackup(await chosenFile.text().catch(() => ''));
+      if (!backup) { ask({ title: 'Toto nie je záloha Kariet', text: 'Vyber súbor, ktorý sa začína na karty-zaloha.', action: 'OK' }); return; }
+      const cards = missingCards(backup, store.cards);
+      if (!cards.length) { ask({ title: 'Nič nechýba', text: 'Všetky karty zo zálohy už v telefóne máš.', action: 'OK' }); return; }
+      if (!await ask({ title: `Obnoviť ${countLabel(cards.length)}?`, text: 'Pridajú sa k tým, ktoré už máš. Žiadna sa neprepíše.', action: 'Obnoviť', cancel: true })) return;
+      if (!store.addAll(cards)) { reportProblem(); return; }
+      navigator.storage?.persist?.().catch(() => {});
+      // Keď telefón obsahuje presne to, čo záloha, netreba ju hneď pripomínať.
+      if (store.cards.length === backup.length) setBackupState({ signature: store.signature(), time: Date.now() });
+      render();
+    },
+  });
+  return [file, wideButton(null, label, () => file.click(), style)];
+}
+
+function backupReminder(refresh) {
+  const { later = 0 } = backupState();
+  if (isBackedUp() || Date.now() < later) return null;
+  return h('div', { className: 'tip' }, h('strong', {}, backupState().time ? 'Karty sa od poslednej zálohy zmenili' : 'Karty ešte nemajú zálohu'),
+    h('span', { className: 'dim small' }, 'Sú iba v tomto telefóne. Ulož si ich do Súborov na iCloud Drive.'),
+    h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh), 'prominent'),
+      wideButton(null, 'Neskôr', () => { setBackupState({ later: Date.now() + 7 * DAY }); refresh(); })));
+}
+
+function backupView(refresh) {
+  const { time } = backupState();
+  const when = time && new Date(time).toLocaleDateString('sk-SK', { day: 'numeric', month: 'long', year: 'numeric' });
+  const text = !time ? 'Zatiaľ bez zálohy.' : `Posledná záloha: ${when}.${isBackedUp() ? '' : ' Odvtedy sa karty zmenili.'}`;
+  return h('section', {}, h('h2', {}, 'Záloha'), h('p', { className: 'dim small' }, text),
+    h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh)), ...restoreButton('Obnoviť')));
 }
 
 function results() {
@@ -213,7 +283,8 @@ function emptyView() {
     h('div', { className: 'fan', 'aria-hidden': 'true' }, sample('yellow', '2907681432053'), sample('pink', '2944108263173'), sample('green', '2910473055828')),
     h('div', { className: 'center' }, h('h2', {}, 'Pridaj si prvú kartu'), h('p', { className: 'dim' }, 'Naskenuj kód z plastovej karty. Pri pokladni ho potom ukážeš z telefónu.')),
     isAppleMobile() && !isInstalled() && h('div', { className: 'tip' }, h('strong', {}, 'Najprv si daj Karty na plochu'),
-      h('span', { className: 'dim small' }, 'V Safari otvor ponuku vedľa adresy, zvoľ Zdieľať, rozbaľ ďalšie možnosti a ťukni na Pridať na plochu. Karty pridané tu v prehliadači sa do aplikácie na ploche neprenesú.'))),
+      h('span', { className: 'dim small' }, 'V Safari otvor ponuku vedľa adresy, zvoľ Zdieľať, rozbaľ ďalšie možnosti a ťukni na Pridať na plochu. Karty pridané tu v prehliadači sa do aplikácie na ploche neprenesú.')),
+    restoreButton('Obnoviť zo zálohy')),
   h('div', { className: 'dock stack' }, wideButton(null, 'Naskenovať kartu', () => go('/pridat'), 'prominent'), wideButton(null, 'Zadať číslo ručne', () => go('/nova'))));
 }
 
@@ -343,7 +414,11 @@ async function findCode(canvas, detector, lines) {
       }
     } catch { /* skúsime vlastný čítač */ }
   }
-  return decodeImage(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), lines);
+  const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  const bars = decodeImage(image, lines);
+  if (bars) return bars;
+  const text = decodeQR(image);
+  return text && !problem(text, 'qr') ? { text, kind: 'qr' } : null;
 }
 
 function scannerView() {
@@ -457,24 +532,38 @@ function batchView(files) {
 
   const update = () => {
     const missing = cards.filter((card) => !card.name).length;
-    save.disabled = reading || !cards.length || missing > 0;
+    const wrong = cards.filter(trouble).length;
+    save.disabled = reading || !cards.length || missing > 0 || wrong > 0;
     if (reading) return;
     const text = !cards.length ? 'Niet čo uložiť. Vyber iné fotky alebo zadaj číslo ručne.'
-      : missing ? `${missingLabel(missing)}. Pomôže ti obrázok, ťuknutím sa zväčší.` : `Na uloženie: ${countLabel(cards.length)}.`;
+      : missing ? `${missingLabel(missing)}. Pomôže ti obrázok, ťuknutím sa zväčší.` : wrong ? 'Skontroluj čísla kariet.' : `Na uloženie: ${countLabel(cards.length)}.`;
     if (status.textContent !== text) status.textContent = text;
   };
   const thumbnail = (url) => (url ? h('button', { type: 'button', className: 'thumb', 'aria-label': 'Zväčšiť fotku', onclick: () => showPhoto(url) }, h('img', { src: url, alt: '' })) : h('span', { className: 'thumb' }));
-  const skip = (url, text, detail) => { rest.hidden = false; skipped.append(h('li', {}, thumbnail(url), h('div', {}, h('strong', {}, text), h('span', { className: 'hint' }, detail)))); };
+  const skip = (url, text, detail, manual) => {
+    rest.hidden = false;
+    const row = h('li', {}, thumbnail(url), h('div', {}, h('strong', {}, text), h('span', { className: 'hint' }, detail),
+      manual && h('button', { type: 'button', className: 'glass small-button', onclick: () => { row.remove(); rest.hidden = !skipped.children.length; add(null, url).focus(); } }, 'Zadať číslo')));
+    skipped.append(row);
+  };
+  /** Prečo sa karta ešte nedá uložiť, alebo prázdny text. */
+  const trouble = (card) => {
+    if (!card.number) return 'Doplň číslo.';
+    const old = store.duplicate(card.number);
+    if (old) return `Toto číslo už máš na karte ${old.name}.`;
+    if (cards.some((other) => other !== card && other.number === card.number)) return 'Toto číslo má aj iná karta v zozname.';
+    return problem(card.number, card.kind) ?? '';
+  };
 
   const add = (code, url) => {
-    const old = store.duplicate(code.text);
+    const old = code && store.duplicate(code.text);
     if (old) { skip(url, 'Túto kartu už máš', `Je uložená ako ${old.name}.`); return; }
-    if (cards.some((card) => card.number === code.text)) { skip(url, 'Rovnaká karta je na inej fotke', printedNumber(code.text)); return; }
-    const card = { ...emptyCard(code), color: store.leastUsedColor(cards), added: Date.now() - cards.length };
+    if (code && cards.some((card) => card.number === code.text)) { skip(url, 'Rovnaká karta je na inej fotke', printedNumber(code.text)); return; }
+    const card = { ...emptyCard(code ?? undefined), color: store.leastUsedColor(cards), added: Date.now() - cards.length };
     cards.push(card);
     const logo = h('span', { className: 'spot' });
     const name = h('input', {
-      placeholder: 'Názov obchodu', 'aria-label': `Názov obchodu pre kartu ${printedNumber(card.number)}`, autocomplete: 'off', enterKeyHint: 'next', maxLength: 60,
+      placeholder: 'Názov obchodu', 'aria-label': code ? `Názov obchodu pre kartu ${printedNumber(card.number)}` : 'Názov obchodu', autocomplete: 'off', enterKeyHint: 'next', maxLength: 60,
       oninput: () => { card.name = name.value.trim(); logo.replaceChildren(...[logoPlate(card.name)].filter(Boolean)); update(); },
       onkeydown: (event) => {
         if (event.key !== 'Enter') return;
@@ -483,10 +572,18 @@ function batchView(files) {
         (all[all.indexOf(name) + 1] ?? name)[all.indexOf(name) + 1 < all.length ? 'focus' : 'blur']();
       },
     });
+    const issue = h('span', { className: 'hint', role: 'status' });
+    const number = code ? h('span', { className: 'number small' }, code.kind === 'qr' ? 'QR kód' : printedNumber(card.number)) : h('input', {
+      placeholder: 'Číslo karty', 'aria-label': 'Číslo karty', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, enterKeyHint: 'next',
+      oninput: () => { card.number = cleanNumber(number.value); card.kind = guessKind(card.number); issue.textContent = card.number ? trouble(card) : ''; update(); },
+      onkeydown: (event) => { if (event.key === 'Enter') { event.preventDefault(); name.focus(); } },
+    });
     const row = h('li', { className: card.color }, thumbnail(url),
-      h('div', {}, name, h('span', { className: 'number small' }, printedNumber(card.number)), logo),
-      roundButton('close', `Nepridať kartu ${printedNumber(card.number)}`, () => { cards.splice(cards.indexOf(card), 1); row.remove(); update(); heading.focus({ preventScroll: true }); }));
+      h('div', {}, ...(code ? [name, number] : [number, issue, name]), logo),
+      roundButton('close', code ? `Nepridať kartu ${printedNumber(card.number)}` : 'Nepridať túto kartu', () => { cards.splice(cards.indexOf(card), 1); row.remove(); update(); heading.focus({ preventScroll: true }); }));
     list.append(row);
+    update();
+    return number;
   };
 
   const read = async () => {
@@ -500,7 +597,7 @@ function batchView(files) {
         if (url) urls.push(url);
         const code = await codeFromPhoto(file);
         if (!active) { if (url) URL.revokeObjectURL(url); return; }
-        if (code) add(code, url); else skip(url, 'Kód sme nenašli', 'Pridaj ju ručne alebo skús ostrejšiu fotku.');
+        if (code) add(code, url); else skip(url, 'Kód sme nenašli', 'Opíš číslo z obrázka alebo skús ostrejšiu fotku.', true);
       } catch { if (active) skip(url, 'Fotka sa nedá otvoriť', file.name); }
       update();
     }

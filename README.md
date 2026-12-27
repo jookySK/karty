@@ -8,10 +8,11 @@ Vernostné karty na jednom mieste, vždy poruke pri pokladni. Webová aplikácia
 
 ## Čo vie
 
-- **Pridať kartu** naskenovaním čiarového kódu, z fotky alebo opísaním čísla.
+- **Pridať kartu** naskenovaním čiarového alebo QR kódu, z fotky alebo opísaním čísla.
 - **Pridať viac kariet naraz** z viacerých screenshotov.
 - **Ukázať kód pri pokladni** alebo číslo karty vo veľkom, keď čítačka kód nevidí.
 - **Rozoznať obchod podľa názvu** a doplniť logo.
+- **Zálohovať a obnoviť** karty cez súbor, napríklad na iCloud Drive.
 - **Hľadať a triediť** karty podľa názvu alebo posledného použitia.
 - Tmavý režim a veľké písmo podľa nastavenia telefónu.
 
@@ -28,11 +29,11 @@ Zobrazí kódy EAN-13, EAN-8, Code 128 a QR.
 
 Karty sú uložené iba v tvojom telefóne. Aplikácia ich nikam neposiela, nemá účty, reklamy ani meranie návštevnosti. Fotky sa čítajú priamo v telefóne.
 
-Keď aplikáciu z plochy odstrániš, zmažú sa aj karty v nej.
+Keď aplikáciu z plochy odstrániš, zmažú sa aj karty v nej. Predtým si ulož zálohu. Súbor so zálohou nie je zašifrovaný, preto ho nikomu neposielaj.
 
 ## Obmedzenia
 
-- Na iPhone zatiaľ neprečíta QR kód z kamery ani z fotky. Takú kartu pridáš opísaním čísla.
+- Zálohu treba potvrdiť ťuknutím, webová aplikácia nesmie ukladať súbory sama.
 - Názov obchodu treba pri pridaní z fotky dopísať.
 - Niektoré obchody menia kód vo svojej aplikácii. Uložený screenshot takého kódu môže prestať platiť.
 
@@ -51,6 +52,7 @@ Potom otvor `http://localhost:8000`.
 | `index.html`, `style.css` | stránka a vzhľad |
 | `app.js` | obrazovky, skener, import fotiek |
 | `codes.js` | kreslenie a čítanie kódov |
+| `qr.js` | čítanie QR kódov |
 | `store.js` | ukladanie kariet |
 | `logos.js`, `logos/` | logá podľa názvu obchodu |
 | `sw.js` | režim bez internetu |

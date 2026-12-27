@@ -288,7 +288,8 @@ const similar = (line, at, count) => {
 function readEAN(line, at, half) {
   if (at + 11 + half * 8 > line.length) return null;
   const module = similar(line, at, 3);
-  if (!module || line[at - 1] < module * 4) return null;
+  const margin = half === 6 ? 2.5 : 4; // v aplikáciách býva okolo kódu málo miesta, krátky EAN-8 by sa však ľahko pomýlil
+  if (!module || line[at - 1] < module * margin) return null;
   const near = (part) => part && Math.abs(part.total / 7 - module) < module * 0.35;
   let digits = '';
   let sides = '';
@@ -305,7 +306,7 @@ function readEAN(line, at, half) {
     if (!near(part)) return null;
     digits += part.digit;
   }
-  if (!similar(line, i, 3) || (line[i + 3] ?? 0) < module * 4) return null;
+  if (!similar(line, i, 3) || (line[i + 3] ?? 0) < module * margin) return null;
   const first = half === 6 ? PARITY.indexOf(sides) : sides === 'LLLL' ? '' : -1;
   if (first === -1 || !isEAN(first + digits)) return null;
   return { text: first + digits, kind: half === 6 ? 'ean13' : 'ean8' };
@@ -313,7 +314,7 @@ function readEAN(line, at, half) {
 
 function read128(line, at) {
   const start = match(line, at, SYMBOLS128, 11);
-  if (!start || start.code < 103 || line[at - 1] < (start.total / 11) * 4) return null;
+  if (!start || start.code < 103 || line[at - 1] < (start.total / 11) * 2.5) return null;
   const codes = [start.code];
   for (let i = at + 6; ; i += 6) {
     const stop = i + 7 <= line.length ? match(line, i, [{ widths: STOP }, { widths: [9, 9, 9, 9, 9, 9, 9] }], 13) : null;
