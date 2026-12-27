@@ -3,6 +3,7 @@ import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel } 
 
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
+let photo = null; // adresa fotky, z ktorej je draft, aby sa z nej dal opísať názov
 let draft = null; // karta zo skenera alebo z fotky, kým ju človek neuloží
 let query = '';
 let cleanup = () => {};
@@ -121,7 +122,7 @@ function render() {
   else if (section === 'pridat') view = scannerView();
   else if (section === 'nova') view = editorView(draft ?? emptyCard(), true);
   else view = homeView();
-  if (section !== 'nova') draft = null;
+  if (section !== 'nova') { draft = null; if (photo) URL.revokeObjectURL(photo); photo = null; }
   app.replaceChildren(view);
   scrollTo(0, 0);
   const heading = app.querySelector('h1');
@@ -299,6 +300,8 @@ function editorView(original, isNew) {
   preview,
   h('div', {}, h('div', { className: 'fields' },
     h('label', { className: 'field' }, 'Obchod', name), h('label', { className: 'field' }, 'Číslo', number), h('label', { className: 'field' }, 'Typ kódu', kind)), hint),
+  isNew && photo && h('div', { className: 'source' }, h('p', { className: 'hint' }, 'Názov obchodu z obrázka prečítať nevieme. Opíš ho podľa neho.'),
+    h('div', { className: 'shot', tabIndex: 0, role: 'group', 'aria-label': 'Vybraná fotka' }, h('img', { src: photo, alt: 'Vybraná fotka karty' }))),
   h('fieldset', {}, h('legend', {}, 'Farba'), h('div', { className: 'fields swatches' }, Object.entries(COLORS).map(([value, title]) =>
     h('label', { className: `swatch ${value}` }, h('input', { type: 'radio', name: 'farba', value, checked: value === color, 'aria-label': title, onchange: () => { color = value; update(); } }), h('span', {}, icon('check')))))),
   !isNew && h('button', {
@@ -393,7 +396,8 @@ function scannerView() {
       if (!image) return;
       try {
         const code = await codeFromPhoto(image);
-        if (code) accept(code);
+        if (code && active) { photo = URL.createObjectURL(image); accept(code); }
+        else if (code) return;
         else if (active) ask({ title: 'Kód sme nenašli', text: 'Vyber ostrejšiu fotku, na ktorej je celý čiarový kód, alebo zadaj číslo ručne.', action: 'OK' });
       } catch { if (active) ask({ title: 'Fotka sa nedá otvoriť', text: 'Vyber inú fotku alebo zadaj číslo ručne.', action: 'OK' }); }
     },

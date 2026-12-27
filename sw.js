@@ -1,5 +1,5 @@
 // Pri každej zmene súborov zvýš verziu, inak telefóny ostanú pri starej.
-const CACHE = 'karty-6';
+const CACHE = 'karty-7';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'codes.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
 
 self.addEventListener('install', (event) => {

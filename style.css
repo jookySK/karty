@@ -128,6 +128,9 @@ button.card:active { transform: scale(.98); }
 .field { font-size: min(1rem, 34px); }
 .field:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
 .field input::placeholder { color: var(--dim); opacity: 1; }
+.source { display: grid; gap: 8.5px; }
+.shot { max-height: 300px; overflow: auto; border-radius: 27.2px; background: var(--panel); -webkit-overflow-scrolling: touch; }
+.shot img { display: block; width: 100%; height: auto; }
 .hint { font-size: .88rem; color: var(--dim); padding: 0 19.5px; min-height: 1.3em; }
 fieldset { border: 0; padding: 0; min-width: 0; }
 legend { font-weight: 600; color: var(--dim); padding: 0 19.5px 8.5px; }
