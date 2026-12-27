@@ -1,0 +1,429 @@
+import { KINDS, encode, problem, guessKind, ridges, runs, decodeImage } from './codes.js';
+import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel } from './store.js';
+
+const app = document.getElementById('app');
+const store = new CardStore(localStorage);
+let draft = null; // karta zo skenera alebo z fotky, kým ju človek neuloží
+let query = '';
+let cleanup = () => {};
+
+// MARK: Pomôcky
+
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === false || value == null) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key in node && key !== 'list') node[key] = value;
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  node.append(...children.flat().filter((child) => child != null && child !== false));
+  return node;
+}
+
+function svg(tag, attributes, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  node.append(...children);
+  return node;
+}
+
+const PATHS = {
+  close: 'M5 5l14 14M19 5L5 19', back: 'M15 4l-8 8 8 8', plus: 'M12 4v16M4 12h16', check: 'M4 13l5 5L20 7',
+  edit: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.5 15.5L21 21',
+  number: 'M9 4L7 20M17 4l-2 16M4 9h17M3 15h17', copy: 'M9 9h11v12H9zM5 15H4V3h11v2',
+  keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8', photo: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9h.01',
+};
+const icon = (name) => svg('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, svg('path', { d: PATHS[name] }));
+const roundButton = (name, label, onclick) => h('button', { type: 'button', className: 'glass round', 'aria-label': label, onclick }, icon(name));
+const wideButton = (name, label, onclick, style = '') => h('button', { type: 'button', className: `glass wide ${style}`, onclick }, name && icon(name), h('span', {}, label));
+const ambience = (color) => h('div', { className: `ambience ${color}` });
+
+function ridgesView(number) {
+  const bars = ridges(number);
+  return svg('svg', { class: 'ridges', viewBox: `0 0 ${bars.length} 1`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+    ...runs(bars).map(([x, width]) => svg('rect', { x, y: 0, width, height: 1, fill: 'url(#ridge)' })));
+}
+
+/** Kód kreslíme na celé pixely displeja, aby ho čítačka prečítala. */
+function codeView(card, height, square) {
+  const rows = encode(card.number, card.kind);
+  if (!rows) return h('p', {}, 'Kód sa nedá zobraziť. Ukáž číslo karty.');
+  const canvas = h('canvas', { role: 'img', 'aria-label': `Kód karty ${card.name}, ${KINDS[card.kind]}` });
+  const draw = () => {
+    const box = canvas.parentElement;
+    if (!box) return;
+    const style = getComputedStyle(box);
+    const space = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const scale = devicePixelRatio || 1;
+    const limit = Math.min(space, rows.length > 1 ? square : card.kind === 'ean8' ? 220 : Infinity);
+    const module = Math.max(1, Math.floor((limit * scale) / rows[0].length));
+    canvas.width = rows[0].length * module;
+    canvas.height = rows.length > 1 ? rows.length * module : Math.round(height * scale);
+    canvas.style.width = `${canvas.width / scale}px`;
+    canvas.style.height = `${canvas.height / scale}px`;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#000';
+    const rowHeight = canvas.height / rows.length;
+    rows.forEach((row, y) => runs(row).forEach(([x, width]) => context.fillRect(x * module, y * rowHeight, width * module, rowHeight)));
+  };
+  queueMicrotask(draw);
+  addEventListener('resize', draw);
+  onLeave(() => removeEventListener('resize', draw));
+  return canvas;
+}
+
+function onLeave(action) { const before = cleanup; cleanup = () => { before(); action(); }; }
+
+function ask({ title, text, action, danger }) {
+  return new Promise((resolve) => {
+    const finish = (value) => { dialog.close(); dialog.remove(); resolve(value); };
+    const dialog = h('dialog', { 'aria-labelledby': 'dialog-title', oncancel: (event) => { event.preventDefault(); finish(false); } },
+      h('h2', { id: 'dialog-title' }, title), h('p', {}, text),
+      h('button', { type: 'button', className: `wide ${danger ? 'danger' : ''}`, onclick: () => finish(true) }, action),
+      danger && h('button', { type: 'button', className: 'wide', onclick: () => finish(false) }, 'Zrušiť'));
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+function reportProblem() {
+  if (!store.problem) return;
+  const text = store.problem;
+  store.problem = null;
+  ask({ title: 'Niečo sa nepodarilo', text, action: 'OK' });
+}
+
+// MARK: Navigácia
+
+const depth = () => history.state?.depth ?? 0;
+function go(path) { history.pushState({ depth: depth() + 1 }, '', `#${path}`); render(); }
+function replace(path) { history.replaceState({ depth: depth() }, '', `#${path}`); render(); }
+/** O krok späť, alebo na nadradenú obrazovku, keď sa stránka otvorila priamo. */
+function up(parent) { if (depth() > 0) history.back(); else replace(parent); }
+function home() { if (depth() > 0) history.go(-depth()); else replace('/'); }
+addEventListener('popstate', render);
+// Zmena v inom okne tej istej aplikácie.
+addEventListener('storage', (event) => { if (event.key === store.key) { store.reload(); if (!location.hash.match(/upravit|nova|pridat/)) render(); } });
+
+function render() {
+  cleanup();
+  cleanup = () => {};
+  document.querySelectorAll('dialog').forEach((dialog) => dialog.remove());
+  const [section = '', id, page] = location.hash.replace(/^#\/?/, '').split('/');
+  const card = section === 'karta' && store.find(id);
+  let view;
+  if (card && page === 'cislo') view = numberView(card);
+  else if (card && page === 'upravit') view = editorView(card, false);
+  else if (card) view = detailView(card);
+  else if (section === 'pridat') view = scannerView();
+  else if (section === 'nova') view = editorView(draft ?? emptyCard(), true);
+  else view = homeView();
+  if (section !== 'nova') draft = null;
+  app.replaceChildren(view);
+  scrollTo(0, 0);
+  const heading = app.querySelector('h1');
+  if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+  reportProblem();
+}
+
+const emptyCard = (code = { text: '', kind: 'ean13' }) => ({ id: newID(), name: '', number: code.text, kind: code.kind, color: store.leastUsedColor(), added: Date.now() });
+// randomUUID existuje iba na https.
+const newID = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+// MARK: Zoznam
+
+const tile = (card) => h('li', {}, h('button', { type: 'button', className: `card tile ${card.color}`, onclick: () => go(`/karta/${card.id}`) },
+  ridgesView(card.number), h('span', { className: 'name' }, card.name)));
+const grid = (cards) => h('ul', { className: 'grid', role: 'list' }, cards.map(tile));
+
+function homeView() {
+  if (!store.cards.length) return emptyView();
+  const recent = store.sorted()[0];
+  const content = h('div', { className: 'screen' });
+  const fill = () => content.replaceChildren(...(query.trim() ? results() : overview(recent, fill)));
+  const input = h('input', {
+    type: 'search', placeholder: 'Hľadať kartu', 'aria-label': 'Hľadať kartu', value: query, autocomplete: 'off', enterKeyHint: 'search',
+    oninput: () => { query = input.value; fill(); scrollTo(0, 0); },
+    onkeydown: (event) => { if (event.key === 'Enter') input.blur(); },
+  });
+  fill();
+  followKeyboard();
+  return h('main', {}, ambience(recent.color), content,
+    h('div', { className: 'dock' }, h('label', { className: 'glass search' }, icon('search'), input), roundButton('plus', 'Pridať kartu', () => go('/pridat'))));
+}
+
+function overview(recent, refresh) {
+  let order = 'recent';
+  try { order = localStorage.getItem('karty-poradie') ?? order; } catch { /* ostane predvolené */ }
+  const select = h('select', {
+    'aria-label': 'Zoradiť',
+    onchange: () => { try { localStorage.setItem('karty-poradie', select.value); } catch { /* len do zatvorenia */ } refresh(); },
+  }, h('option', { value: 'recent' }, 'Naposledy použité'), h('option', { value: 'name' }, 'Podľa názvu'));
+  select.value = order === 'name' ? 'name' : 'recent';
+  return [
+    h('h1', {}, 'Karty'),
+    h('button', { type: 'button', className: `card featured ${recent.color}`, onclick: () => go(`/karta/${recent.id}`) },
+      ridgesView(recent.number),
+      h('span', { className: 'head' }, h('span', { className: 'name' }, recent.name), h('span', {}, recent.lastUsed ? 'Naposledy použitá' : 'Nová karta')),
+      h('span', { className: 'code' }, codeView(recent, 92, 180), h('span', { className: 'number small' }, printedNumber(recent.number)))),
+    h('div', { className: 'section' }, h('h2', {}, 'Všetky karty'), select),
+    grid(store.sorted(select.value)),
+  ];
+}
+
+function results() {
+  const found = store.search(query);
+  if (found.length) return [h('h1', { role: 'status' }, countLabel(found.length)), grid(found)];
+  return [h('h1', { role: 'status' }, 'Nič sme nenašli'), h('p', { className: 'dim' }, 'Skús iný názov alebo si túto kartu pridaj.'),
+    h('div', {}, wideButton('plus', 'Pridať kartu', () => go('/pridat'), 'prominent'))];
+}
+
+/** iOS klávesnica prekrýva prvky pripnuté dole, preto ich posunieme nad ňu. */
+function followKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const move = () => {
+    const hidden = innerHeight - view.height - view.offsetTop;
+    document.documentElement.style.setProperty('--keyboard', `${hidden > 80 && view.scale === 1 ? hidden : 0}px`);
+  };
+  move();
+  view.addEventListener('resize', move);
+  view.addEventListener('scroll', move);
+  onLeave(() => { view.removeEventListener('resize', move); view.removeEventListener('scroll', move); document.documentElement.style.removeProperty('--keyboard'); });
+}
+
+const isInstalled = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const isAppleMobile = () => /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function emptyView() {
+  const sample = (color, number) => h('div', { className: `card ${color}` }, ridgesView(number));
+  return h('main', {}, ambience('green'), h('div', { className: 'screen empty' },
+    h('h1', {}, 'Karty'),
+    h('div', { className: 'fan', 'aria-hidden': 'true' }, sample('yellow', '2907681432053'), sample('pink', '2944108263173'), sample('green', '2910473055828')),
+    h('div', { className: 'center' }, h('h2', {}, 'Pridaj si prvú kartu'), h('p', { className: 'dim' }, 'Naskenuj kód z plastovej karty. Pri pokladni ho potom ukážeš z telefónu.')),
+    isAppleMobile() && !isInstalled() && h('div', { className: 'tip' }, h('strong', {}, 'Najprv si daj Karty na plochu'),
+      h('span', { className: 'dim small' }, 'V Safari otvor ponuku vedľa adresy, zvoľ Zdieľať, rozbaľ ďalšie možnosti a ťukni na Pridať na plochu. Karty pridané tu v prehliadači sa do aplikácie na ploche neprenesú.'))),
+  h('div', { className: 'dock stack' }, wideButton(null, 'Naskenovať kartu', () => go('/pridat'), 'prominent'), wideButton(null, 'Zadať číslo ručne', () => go('/nova'))));
+}
+
+// MARK: Karta pri pokladni
+
+let lastShown = null;
+function detailView(card) {
+  // Návrat z čísla alebo úpravy nie je nové použitie.
+  if (lastShown !== card.id) { store.markUsed(card.id); lastShown = card.id; }
+  keepAwake();
+  return h('main', {}, ambience(card.color), h('div', { className: 'screen' },
+    h('div', { className: 'bar' }, roundButton('close', 'Zavrieť', () => { lastShown = null; up('/'); }), roundButton('edit', 'Upraviť kartu', () => go(`/karta/${card.id}/upravit`))),
+    h('h1', {}, card.name),
+    h('div', { className: 'code panel' }, codeView(card, 170, 260), h('p', { className: 'number' }, printedNumber(card.number))),
+    h('p', { className: 'dim small' }, 'Ak čítačka kód nevidí, zvýš jas displeja.')),
+  h('div', { className: 'dock' }, wideButton('number', 'Ukázať číslo vo veľkom', () => go(`/karta/${card.id}/cislo`))));
+}
+
+function numberView(card) {
+  keepAwake();
+  const label = h('span', { role: 'status' }, 'Kopírovať číslo');
+  const button = h('button', {
+    type: 'button', className: 'glass wide',
+    onclick: async () => {
+      try { await navigator.clipboard.writeText(card.number); label.textContent = 'Skopírované'; button.firstChild.replaceWith(icon('check')); } catch { label.textContent = 'Nepodarilo sa skopírovať'; }
+    },
+  }, icon('copy'), label);
+  return h('main', {}, ambience(card.color), h('div', { className: 'screen' },
+    h('div', { className: 'bar' }, roundButton('back', 'Späť', () => up(`/karta/${card.id}`))),
+    h('h1', {}, card.name),
+    h('div', { className: 'code panel rows', role: 'img', 'aria-label': `Číslo karty ${largeRows(card.number).join(', ')}` }, largeRows(card.number).map((row) => h('span', {}, row))),
+    h('p', { className: 'dim' }, 'Ukáž displej pri pokladni alebo číslo nadiktuj.')),
+  h('div', { className: 'dock' }, button));
+}
+
+/** Kým je karta otvorená, displej nezhasne. */
+function keepAwake() {
+  let lock = null;
+  let active = true;
+  const request = async () => {
+    if (document.visibilityState !== 'visible') return;
+    try { lock = await navigator.wakeLock?.request('screen'); if (!active) lock?.release(); } catch { /* šetrenie batérie to môže odmietnuť */ }
+  };
+  request();
+  document.addEventListener('visibilitychange', request);
+  onLeave(() => { active = false; document.removeEventListener('visibilitychange', request); lock?.release(); });
+}
+
+// MARK: Formulár
+
+function editorView(original, isNew) {
+  let kindChosen = original.number !== '';
+  let color = original.color;
+  const name = h('input', { value: original.name, placeholder: 'Názov', autocomplete: 'off', enterKeyHint: 'done', maxLength: 60, oninput: update });
+  const number = h('input', { value: original.number, placeholder: 'Pod kódom na karte', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, enterKeyHint: 'done', oninput: () => { if (!kindChosen) kind.value = guessKind(cleanNumber(number.value)); update(); } });
+  const kind = h('select', { onchange: () => { kindChosen = true; update(); } }, Object.entries(KINDS).map(([value, title]) => h('option', { value }, title)));
+  kind.value = original.kind;
+  const previewName = h('span', { className: 'name' });
+  const preview = h('div', { 'aria-hidden': 'true' });
+  const hint = h('p', { className: 'hint', role: 'status' });
+  const save = h('button', { type: 'submit', className: 'glass text' }, 'Uložiť');
+  const glow = ambience(color);
+  const close = () => up(isNew ? '/' : `/karta/${original.id}`);
+
+  const result = () => ({ ...original, name: name.value.trim(), number: cleanNumber(number.value), kind: kind.value, color });
+  function update() {
+    const card = result();
+    const trouble = card.number && problem(card.number, card.kind);
+    const twin = card.number && store.duplicate(card.number, card.id);
+    const text = trouble || (twin ? `Toto číslo už máš na karte ${twin.name}.` : '');
+    if (hint.textContent !== text) hint.textContent = text;
+    save.disabled = !card.name || !card.number || Boolean(trouble);
+    previewName.textContent = card.name || 'Názov obchodu';
+    preview.className = `card preview ${color}`;
+    glow.className = `ambience ${color}`;
+    preview.replaceChildren(ridgesView(card.number), previewName);
+  }
+
+  const form = h('form', {
+    className: 'screen', noValidate: true,
+    onsubmit: (event) => {
+      event.preventDefault();
+      document.activeElement?.blur();
+      if (save.disabled) return;
+      if (!store.save(result())) { reportProblem(); return; }
+      navigator.storage?.persist?.().catch(() => {});
+      if (isNew) { query = ''; home(); } else close();
+    },
+  },
+  h('div', { className: 'bar' }, roundButton('close', 'Zrušiť', isNew ? home : close), h('h1', { className: 'title' }, isNew ? 'Nová karta' : 'Upraviť kartu'), save),
+  preview,
+  h('div', {}, h('div', { className: 'fields' },
+    h('label', { className: 'field' }, 'Obchod', name), h('label', { className: 'field' }, 'Číslo', number), h('label', { className: 'field' }, 'Typ kódu', kind)), hint),
+  h('fieldset', {}, h('legend', {}, 'Farba'), h('div', { className: 'fields swatches' }, Object.entries(COLORS).map(([value, title]) =>
+    h('label', { className: `swatch ${value}` }, h('input', { type: 'radio', name: 'farba', value, checked: value === color, 'aria-label': title, onchange: () => { color = value; update(); } }), h('span', {}, icon('check')))))),
+  !isNew && h('button', {
+    type: 'button', className: 'wide delete danger',
+    onclick: async () => {
+      const sure = await ask({ title: 'Odstrániť túto kartu?', text: 'Číslo sa z telefónu vymaže. Kartu môžeš neskôr znova pridať.', action: 'Odstrániť', danger: true });
+      if (sure && store.delete(original.id)) home(); else reportProblem();
+    },
+  }, 'Odstrániť kartu'));
+  update();
+  return h('main', {}, glow, form);
+}
+
+// MARK: Skener
+
+const FORMATS = { ean_13: 'ean13', ean_8: 'ean8', code_128: 'code128', qr_code: 'qr', upc_a: 'ean13' };
+
+/** Čítač prehliadača, ak existuje (Android). Safari ho nemá, tam číta náš. */
+async function nativeDetector() {
+  try {
+    const formats = (await window.BarcodeDetector?.getSupportedFormats() ?? []).filter((format) => format in FORMATS);
+    return formats.length ? new window.BarcodeDetector({ formats }) : null;
+  } catch { return null; }
+}
+
+async function findCode(canvas, detector, lines) {
+  if (detector) {
+    try {
+      for (const { rawValue, format } of await detector.detect(canvas)) {
+        const code = { text: format === 'upc_a' ? `0${rawValue}` : rawValue, kind: FORMATS[format] };
+        if (rawValue && !problem(code.text, code.kind)) return code;
+      }
+    } catch { /* skúsime vlastný čítač */ }
+  }
+  return decodeImage(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), lines);
+}
+
+function scannerView() {
+  const video = h('video', { muted: true, playsInline: true, autoplay: true, 'aria-hidden': 'true' });
+  const middle = h('div', { className: 'notice', role: 'status' });
+  const aim = h('div', { className: 'aim', hidden: true });
+  let active = true;
+  let stream = null;
+  const stop = () => stream?.getTracks().forEach((track) => track.stop());
+  onLeave(() => { active = false; stop(); });
+
+  const accept = (code) => { if (!active) return; navigator.vibrate?.(40); draft = emptyCard(code); go('/nova'); };
+  const show = (title, text) => middle.replaceChildren(h('h2', {}, title), h('p', { className: 'dim' }, text));
+
+  const start = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) { show('Kamera tu nefunguje', 'Zadaj číslo ručne alebo vyber fotku.'); return; }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    } catch (error) {
+      if (error.name === 'NotAllowedError') show('Kamera nie je povolená', 'Povoľ ju v nastaveniach prehliadača, alebo zadaj číslo ručne.');
+      else show('Kameru sa nepodarilo spustiť', 'Zadaj číslo ručne alebo vyber fotku.');
+      return;
+    }
+    if (!active) { stop(); return; }
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    aim.hidden = false;
+    const detector = await nativeDetector();
+    const canvas = h('canvas');
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    while (active) {
+      if (video.videoWidth) {
+        // Stred obrazu, ktorý je naozaj vidieť, s malým okrajom okolo rámika.
+        const zoom = Math.max(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight);
+        const frame = aim.getBoundingClientRect();
+        const box = video.getBoundingClientRect();
+        const width = Math.min(video.videoWidth, (frame.width * 1.15) / zoom);
+        const height = Math.min(video.videoHeight, (frame.height * 1.15) / zoom);
+        const x = video.videoWidth / 2 + (frame.left + frame.width / 2 - box.left - box.width / 2) / zoom - width / 2;
+        const y = video.videoHeight / 2 + (frame.top + frame.height / 2 - box.top - box.height / 2) / zoom - height / 2;
+        canvas.width = Math.round(width);
+        canvas.height = Math.round(height);
+        context.drawImage(video, Math.max(0, x), Math.max(0, y), width, height, 0, 0, canvas.width, canvas.height);
+        const code = await findCode(canvas, detector, 18);
+        if (code) { accept(code); return; }
+      }
+      await new Promise((resolve) => { setTimeout(resolve, 90); });
+    }
+  };
+  start();
+
+  const file = h('input', {
+    type: 'file', accept: 'image/*', className: 'hidden', tabIndex: -1, 'aria-hidden': 'true',
+    onchange: async () => {
+      const image = file.files[0];
+      file.value = '';
+      if (!image) return;
+      try {
+        const code = await codeFromPhoto(image);
+        if (code) accept(code);
+        else if (active) ask({ title: 'Kód sme nenašli', text: 'Vyber ostrejšiu fotku, na ktorej je celý čiarový kód, alebo zadaj číslo ručne.', action: 'OK' });
+      } catch { if (active) ask({ title: 'Fotka sa nedá otvoriť', text: 'Vyber inú fotku alebo zadaj číslo ručne.', action: 'OK' }); }
+    },
+  });
+  return h('main', { className: 'scanner' }, video, aim, h('div', { className: 'screen' },
+    h('div', { className: 'bar' }, roundButton('close', 'Zavrieť', () => up('/')), h('h1', { className: 'title' }, 'Namier na čiarový kód'), h('span', { className: 'round' })), middle),
+  file, h('div', { className: 'dock' }, wideButton('keyboard', 'Zadať číslo', () => go('/nova')), wideButton('photo', 'Vybrať fotku', () => file.click())));
+}
+
+async function codeFromPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const detector = await nativeDetector();
+    // Malý kód na veľkej fotke potrebuje detail, rozostrený zasa zmenšenie.
+    for (const limit of [1600, 3200, 800]) {
+      const scale = Math.min(1, limit / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = h('canvas', { width: Math.round(image.naturalWidth * scale), height: Math.round(image.naturalHeight * scale) });
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const code = await findCode(canvas, detector, Math.min(400, Math.ceil(Math.max(canvas.width, canvas.height) / 4)));
+      if (code) return code;
+    }
+    return null;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+render();
+navigator.serviceWorker?.register('sw.js').catch(() => {});

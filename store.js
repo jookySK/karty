@@ -1,0 +1,98 @@
+// Karty v pamäti prehliadača. Nikam sa neposielajú.
+import { KINDS } from './codes.js';
+
+export const COLORS = {
+  violet: 'Fialová', pink: 'Ružová', orange: 'Oranžová', yellow: 'Žltá', lime: 'Limetková', green: 'Zelená', sky: 'Bledomodrá', blue: 'Modrá',
+};
+
+const plain = (text) => text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const byName = (a, b) => a.name.localeCompare(b.name, 'sk', { numeric: true, sensitivity: 'base' });
+const lastTime = (card) => card.lastUsed ?? card.added;
+const valid = (card) => card && typeof card.id === 'string' && typeof card.name === 'string' && typeof card.number === 'string'
+  && Object.hasOwn(KINDS, card.kind) && Object.hasOwn(COLORS, card.color) && Number.isFinite(card.added);
+
+export class CardStore {
+  constructor(storage, key = 'karty') {
+    this.storage = storage;
+    this.key = key;
+    this.problem = null;
+    this.reload();
+  }
+
+  reload() {
+    this.cards = [];
+    let text = null;
+    try { text = this.storage.getItem(this.key); } catch { this.problem = 'Prehliadač nedovolil načítať karty.'; }
+    if (text === null) return;
+    try {
+      const cards = JSON.parse(text);
+      if (!Array.isArray(cards) || !cards.every(valid)) throw new Error('neplatné dáta');
+      this.cards = cards;
+    } catch {
+      // Poškodené dáta odložíme, aby ich ďalšie uloženie neprepísalo.
+      try { this.storage.setItem(`${this.key}-poskodene-${Date.now()}`, text); } catch { /* nie je miesto */ }
+      this.problem = 'Uložené karty sa nedajú prečítať. Pôvodné dáta sme odložili.';
+    }
+  }
+
+  find(id) { return this.cards.find((card) => card.id === id); }
+  sorted(order = 'recent') {
+    return [...this.cards].sort((a, b) => (order === 'recent' && lastTime(b) - lastTime(a)) || byName(a, b));
+  }
+  search(text) {
+    const query = plain(text);
+    const rank = (card) => (plain(card.name).startsWith(query) ? 0 : 1);
+    return this.sorted('name').filter((card) => plain(card.name).includes(query)).sort((a, b) => rank(a) - rank(b));
+  }
+  duplicate(number, except) { return this.cards.find((card) => card.number === number && card.id !== except); }
+  leastUsedColor() {
+    const count = (color) => this.cards.filter((card) => card.color === color).length;
+    return Object.keys(COLORS).reduce((best, color) => (count(color) < count(best) ? color : best));
+  }
+
+  save(card) {
+    return this.#write(this.find(card.id) ? this.cards.map((old) => (old.id === card.id ? card : old)) : [...this.cards, card]);
+  }
+  delete(id) { return this.#write(this.cards.filter((card) => card.id !== id)); }
+  markUsed(id, time = Date.now()) {
+    const card = this.find(id);
+    return card ? this.save({ ...card, lastUsed: time }) : false;
+  }
+
+  #write(cards) {
+    try {
+      this.storage.setItem(this.key, JSON.stringify(cards));
+      this.cards = cards;
+      return true;
+    } catch {
+      this.problem = 'Zmena sa neuložila. Skontroluj voľné miesto v telefóne a či nemáš súkromné okno.';
+      return false;
+    }
+  }
+}
+
+/** Medzery a pomlčky z číselného kódu neukladáme, iný text nemeníme. */
+export function cleanNumber(text) {
+  const compact = text.replace(/[\s-]/g, '');
+  return /^\d+$/.test(compact) ? compact : text.trim();
+}
+
+export function printedNumber(number) {
+  if (/^\d{13}$/.test(number)) return `${number[0]} ${number.slice(1, 7)} ${number.slice(7)}`;
+  if (/^\d{8}$/.test(number)) return `${number.slice(0, 4)} ${number.slice(4)}`;
+  return number;
+}
+
+/** Riadky na zobrazenie vo veľkom, bez delenia uprostred skupiny. */
+export function largeRows(number) {
+  if (/^\d+$/.test(number)) {
+    const groups = number.match(/\d{1,3}(?=(\d{3})*$)/g);
+    const rows = groups.length % 2 ? [groups.shift()] : [];
+    while (groups.length) rows.push(groups.splice(0, 2).join(' '));
+    return rows;
+  }
+  return (number.replace(/\s/g, '').match(/\p{L}+[^\p{L}\p{N}]*|\p{N}+[^\p{L}\p{N}]*|[^\p{L}\p{N}]+/gu) ?? [])
+    .flatMap((run) => { const all = [...run]; return all.length <= 8 ? [run] : Array.from({ length: Math.ceil(all.length / 6) }, (_, i) => all.slice(i * 6, i * 6 + 6).join('')); });
+}
+
+export function countLabel(n) { return n === 1 ? '1 karta' : n >= 2 && n <= 4 ? `${n} karty` : `${n} kariet`; }

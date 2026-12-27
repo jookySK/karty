@@ -1,0 +1,178 @@
+/* Dynamic Type: v iOS sa rem riadi veľkosťou písma z Nastavení.
+   Preto je v rem iba písmo. Okraje a tlačidlá sú v px, aby pri najväčšom písme nezabrali obrazovku. */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+
+:root {
+  color-scheme: light dark;
+  --base: #F3F5F7; --ink: #0B0F12; --dim: #56606A; --panel: #FFFFFF; --line: rgb(60 60 67 / .16);
+  --accent: #0B6B47; --danger: #C4181F;
+  --glass: rgb(255 255 255 / .5); --glass-edge: rgb(255 255 255 / .85); --glass-rim: rgb(0 0 0 / .12); --glass-shadow: rgb(16 24 32 / .14);
+  --glow: 34%;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --base: #07090B; --ink: #FFFFFF; --dim: #A3ABB3; --panel: #1D2023; --line: rgb(235 235 245 / .16);
+    --accent: #12855A; --danger: #FF6A63;
+    --glass: rgb(70 78 84 / .5); --glass-edge: rgb(255 255 255 / .22); --glass-rim: rgb(255 255 255 / .12); --glass-shadow: rgb(0 0 0 / .4);
+    --glow: 36%;
+  }
+}
+.violet { --top: #8A50D2; --bottom: #431870; --on: #FFFFFF; }
+.pink { --top: #FFD0DD; --bottom: #F191B0; --on: #4A0A22; }
+.orange { --top: #FFAA68; --bottom: #E5672A; --on: #2B0F00; }
+.yellow { --top: #FFE584; --bottom: #F0B02E; --on: #2B2300; }
+.lime { --top: #E2F595; --bottom: #A9CE40; --on: #223300; }
+.green { --top: #0F8558; --bottom: #05422D; --on: #FFFFFF; }
+.sky { --top: #D3F0FC; --bottom: #7FC6EA; --on: #06324A; }
+.blue { --top: #4159D6; --bottom: #141F5C; --on: #FFFFFF; }
+
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; background: var(--base); }
+body { color: var(--ink); line-height: 1.35; -webkit-tap-highlight-color: transparent; overflow-wrap: break-word; }
+.defs { position: absolute; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+h1:focus { outline: none; }
+
+/* Obrazovka s jemnou žiarou vo farbe karty */
+.screen {
+  min-height: 100dvh; max-width: 578px; margin: 0 auto; display: flex; flex-direction: column; gap: 17px;
+  padding: calc(env(safe-area-inset-top) + 12.8px) max(17px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 34px + 4.5rem) max(17px, env(safe-area-inset-left));
+}
+.ambience {
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  -webkit-mask: linear-gradient(transparent, #000 119px); mask: linear-gradient(transparent, #000 119px);
+  background: radial-gradient(90% 60% at 50% 0, color-mix(in srgb, var(--top) var(--glow), transparent), transparent),
+    radial-gradient(80% 45% at 50% 100%, color-mix(in srgb, var(--top) 22%, transparent), transparent), var(--base);
+}
+h1 { font-size: min(2rem, 58px); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
+h2 { font-size: min(1.2rem, 52px); font-weight: 600; }
+.dim { color: var(--dim); }
+.small { font-size: .9rem; }
+
+/* Sklo patrí iba ovládacím prvkom */
+.glass {
+  background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 .5px var(--glass-rim), 0 8px 24px var(--glass-shadow);
+  border-radius: 999px;
+}
+.round { width: 46.8px; height: 46.8px; min-width: 44px; min-height: 44px; display: grid; place-items: center; flex: none; }
+.round svg { width: 21.2px; height: 21.2px; }
+svg.icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wide { width: 100%; min-height: 52.7px; padding: 11.9px 21.2px; display: flex; align-items: center; justify-content: center; gap: 9.4px; text-align: center; font-weight: 500; font-size: min(1rem, 40px); }
+.wide svg { width: 20.4px; height: 20.4px; flex: none; }
+.prominent { background: var(--accent); color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / .35), 0 8px 24px var(--glass-shadow); }
+.glass:active { transform: scale(.97); }
+.glass:disabled { opacity: .45; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12.8px; min-height: 46.8px; }
+.bar .title { font-size: min(1.05rem, 22px); font-weight: 600; text-align: center; flex: 1; }
+.bar .text { padding: 0 18.7px; min-height: max(44px, 46.8px); font-weight: 600; font-size: min(1rem, 22px); }
+.dock {
+  position: fixed; left: 0; right: 0; bottom: var(--keyboard, 0px); margin: 0 auto; max-width: 578px; z-index: 2;
+  padding: 8.5px max(17px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 12.8px) max(17px, env(safe-area-inset-left));
+  display: flex; gap: 11.1px; align-items: center;
+}
+.dock.stack { flex-direction: column; }
+.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8.5px; padding: 0 17px; min-height: 49.3px; }
+.search svg { width: 18.7px; height: 18.7px; flex: none; }
+.search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: clamp(16px, 1rem, 24px); min-height: 49.3px; -webkit-appearance: none; appearance: none; }
+.search:focus-within { outline: 3px solid var(--accent); }
+.search input::placeholder { color: var(--dim); opacity: 1; }
+
+/* Karta */
+.card {
+  position: relative; display: block; width: 100%; text-align: left; color: var(--on); isolation: isolate; border-radius: 21.2px;
+  background: radial-gradient(90% 90% at 0 0, rgb(255 255 255 / .17), transparent), linear-gradient(155deg, var(--top), var(--bottom));
+  box-shadow: inset 0 0 0 .75px rgb(255 255 255 / .3), inset 0 1px 0 rgb(255 255 255 / .45), 0 8px 18px color-mix(in srgb, var(--bottom) 40%, transparent);
+}
+.card .ridges {
+  position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; width: 100%; height: 55%; border-radius: 0 0 21.2px 21.2px;
+  -webkit-mask: linear-gradient(transparent, #000 55%); mask: linear-gradient(transparent, #000 55%);
+}
+button.card:active { transform: scale(.98); }
+.name { font-family: -apple-system, BlinkMacSystemFont, "Roboto Condensed", "Arial Narrow", sans-serif; font-weight: 800; font-stretch: 62%; line-height: 1.1; letter-spacing: -.01em; hyphens: auto; }
+.tile { padding: 14.4px; min-height: 112.2px; display: flex; align-items: flex-start; }
+.tile .name { font-size: min(1.3rem, 52px); min-width: 0; }
+.grid { display: grid; gap: 12.8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); padding: 0; list-style: none; }
+.featured { padding: 15.3px; border-radius: 29.8px; }
+.featured .ridges { border-radius: 0 0 29.8px 29.8px; }
+.featured .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 1.7px 12.8px; padding: 0 4.2px 12.8px; }
+.featured .name { font-size: min(2rem, 58px); }
+.featured .head span:last-child { font-size: .82rem; font-weight: 600; }
+.featured .code { border-radius: 15.3px; padding: 15.3px 18.7px; }
+
+/* Kód je vždy čierny na bielom */
+.code { background: #fff; color: #000; display: flex; flex-direction: column; align-items: center; gap: 12.8px; text-align: center; }
+.code canvas { display: block; max-width: 100%; }
+.panel { border-radius: 34px; padding: 32.3px 29.8px 25.5px; box-shadow: 0 14px 40px rgb(0 0 0 / .18); }
+.number { font-variant-numeric: tabular-nums; font-weight: 600; overflow-wrap: anywhere; max-width: 100%; -webkit-user-select: text; user-select: text; }
+.panel .number { font-size: min(1.35rem, 10vw); }
+.rows { align-items: flex-start; gap: 1.7px; text-align: left; font-size: min(4.7rem, 17.5vw); font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
+@media (min-width: 578px) { .rows { font-size: 4.7rem; } }
+
+.section { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 17px; }
+.section select { border: 0; background: none; color: var(--dim); min-height: 44px; font-size: min(.95rem, 30px); text-align: right; max-width: 100%; }
+.section select option { color: initial; }
+
+/* Formulár */
+.preview { width: min(100%, 272px); min-height: 170px; margin: 8.5px auto 17px; padding: 18.7px; border-radius: 25.5px; }
+.preview .name { font-size: min(2rem, 58px); }
+.preview .ridges { height: 68%; border-radius: 0 0 25.5px 25.5px; }
+.fields { background: var(--panel); border-radius: 27.2px; padding: 0 19.5px; }
+.field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 17px; min-height: 54.4px; }
+.field + .field { border-top: .5px solid var(--line); }
+.field input, .field select { flex: 1 1 9rem; min-width: 0; min-height: 52.7px; border: 0; background: none; text-align: right; text-align-last: right; font-size: clamp(16px, 1rem, 34px); }
+.field input:focus-visible, .field select:focus-visible { outline: none; }
+.field { font-size: min(1rem, 34px); }
+.field:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.field input::placeholder { color: var(--dim); opacity: 1; }
+.hint { font-size: .88rem; color: var(--dim); padding: 0 19.5px; min-height: 1.3em; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+legend { font-weight: 600; color: var(--dim); padding: 0 19.5px 8.5px; }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); padding-block: 10.2px; justify-items: center; }
+.swatch { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
+.swatch input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.swatch span { width: 35.7px; height: 35.7px; max-width: 38px; max-height: 38px; border-radius: 50%; background: linear-gradient(155deg, var(--top), var(--bottom)); color: var(--on); display: grid; place-items: center; }
+.swatch svg { width: 18.7px; height: 18.7px; visibility: hidden; stroke-width: 3; }
+.swatch input:checked + span svg { visibility: visible; }
+.swatch input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.danger { color: var(--danger); }
+.delete { background: var(--panel); border-radius: 27.2px; }
+
+/* Skener */
+.scanner { background: #000; color: #fff; position: fixed; inset: 0; overflow: hidden; --glass: rgb(40 44 48 / .55); --glass-edge: rgb(255 255 255 / .25); --glass-rim: rgb(255 255 255 / .16); }
+.scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner .screen { position: relative; }
+.scanner h1 { font-size: min(1.05rem, 22px); font-weight: 600; }
+.aim { position: absolute; left: 50%; top: 45%; width: min(84vw, 442px); height: min(46vw, 238px); transform: translate(-50%, -50%); border-radius: 29.8px; border: 3px solid rgb(255 255 255 / .9); box-shadow: 0 0 0 200vmax rgb(0 0 0 / .4); }
+.notice { margin: auto; text-align: center; display: grid; gap: 10.2px; padding: 17px; }
+.scanner .notice .dim { color: #C5CBD0; }
+
+.fan { position: relative; height: 280.5px; margin-block: 25.5px; }
+.fan .card { position: absolute; width: 246.5px; height: 156.4px; left: 50%; top: 50%; border-radius: 25.5px; }
+.fan .ridges { height: 75%; border-radius: 0 0 25.5px 25.5px; }
+.fan .card:nth-child(1) { transform: translate(-67%, -80%) rotate(-10deg); }
+.fan .card:nth-child(2) { transform: translate(-32%, -55%) rotate(8deg); }
+.fan .card:nth-child(3) { transform: translate(-52%, -20%) rotate(-3deg); }
+.center { text-align: center; }
+.empty { padding-bottom: calc(85px + 6rem); }
+.tip { background: var(--panel); border-radius: 23.8px; padding: 15.3px 19.5px; text-align: left; display: grid; gap: 4.2px; }
+
+dialog { border: 0; margin: auto; width: min(340px, calc(100vw - 51px)); border-radius: 29.8px; padding: 23.8px; background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / .35); }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog p { margin: 6.8px 0 18.7px; color: var(--dim); }
+dialog .wide { background: color-mix(in srgb, var(--ink) 9%, transparent); border-radius: 999px; }
+dialog .wide + .wide { margin-top: 10.2px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass:not(.prominent) { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 1px var(--dim); }
+  .scanner .glass { background: #222; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .glass, button.card { transition: transform .15s ease-out; }
+  #app > * { animation: show .18s ease-out; }
+  @keyframes show { from { opacity: 0; } }
+}
