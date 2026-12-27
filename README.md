@@ -1,0 +1,62 @@
+# Karty
+
+Vernostné karty na jednom mieste, vždy poruke pri pokladni. Webová aplikácia, ktorú si pridáš na plochu telefónu. Funguje aj bez internetu a nepotrebuje účet.
+
+**[Otvoriť Karty](https://jookysk.github.io/karty/)**
+
+<img src="ukazka.jpg" alt="Hlavná obrazovka s farebnými kartami obchodov" width="300">
+
+## Čo vie
+
+- **Pridať kartu** naskenovaním čiarového kódu, z fotky alebo opísaním čísla.
+- **Pridať viac kariet naraz** z viacerých screenshotov.
+- **Ukázať kód pri pokladni** alebo číslo karty vo veľkom, keď čítačka kód nevidí.
+- **Rozoznať obchod podľa názvu** a doplniť logo.
+- **Hľadať a triediť** karty podľa názvu alebo posledného použitia.
+- Tmavý režim a veľké písmo podľa nastavenia telefónu.
+
+Zobrazí kódy EAN-13, EAN-8, Code 128 a QR.
+
+## Ako si ju dať na plochu iPhonu
+
+1. Otvor [jookysk.github.io/karty](https://jookysk.github.io/karty/) v Safari.
+2. Otvor ponuku vedľa adresy a zvoľ **Zdieľať**.
+3. Rozbaľ ďalšie možnosti a ťukni na **Pridať na plochu**.
+4. Karty pridávaj až v aplikácii na ploche. Tie, ktoré pridáš v Safari, sa do nej neprenesú.
+
+## Súkromie
+
+Karty sú uložené iba v tvojom telefóne. Aplikácia ich nikam neposiela, nemá účty, reklamy ani meranie návštevnosti. Fotky sa čítajú priamo v telefóne.
+
+Keď aplikáciu z plochy odstrániš, zmažú sa aj karty v nej.
+
+## Obmedzenia
+
+- Na iPhone zatiaľ neprečíta QR kód z kamery ani z fotky. Takú kartu pridáš opísaním čísla.
+- Názov obchodu treba pri pridaní z fotky dopísať.
+- Niektoré obchody menia kód vo svojej aplikácii. Uložený screenshot takého kódu môže prestať platiť.
+
+## Pre vývojárov
+
+Čisté HTML, CSS a JavaScript, bez knižníc a bez zostavovania. Service worker potrebuje `localhost` alebo HTTPS:
+
+```bash
+python3 -m http.server 8000
+```
+
+Potom otvor `http://localhost:8000`.
+
+| Súbor | Na čo je |
+| --- | --- |
+| `index.html`, `style.css` | stránka a vzhľad |
+| `app.js` | obrazovky, skener, import fotiek |
+| `codes.js` | kreslenie a čítanie kódov |
+| `store.js` | ukladanie kariet |
+| `logos.js`, `logos/` | logá podľa názvu obchodu |
+| `sw.js` | režim bez internetu |
+
+Pri každej zmene súborov zvýš verziu `CACHE` v `sw.js`, inak telefóny ostanú pri starej. Nové súbory pridaj aj do zoznamu `FILES`.
+
+## Logá
+
+Logá a názvy obchodov sú ochranné známky ich vlastníkov. Slúžia iba na rozoznanie karty, aplikácia s obchodmi nie je nijako spojená. Obrázky pochádzajú z [Wikimedia Commons](https://commons.wikimedia.org/), kde sú označené ako voľné diela, a sú zmenšené a orezané. Ak si vlastníkom loga a prekáža ti tu, založ [issue](https://github.com/jookySK/karty/issues) a odstránime ho.
