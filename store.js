@@ -45,14 +45,16 @@ export class CardStore {
     return this.sorted('name').filter((card) => plain(card.name).includes(query)).sort((a, b) => rank(a) - rank(b));
   }
   duplicate(number, except) { return this.cards.find((card) => card.number === number && card.id !== except); }
-  leastUsedColor() {
-    const count = (color) => this.cards.filter((card) => card.color === color).length;
+  leastUsedColor(more = []) {
+    const count = (color) => [...this.cards, ...more].filter((card) => card.color === color).length;
     return Object.keys(COLORS).reduce((best, color) => (count(color) < count(best) ? color : best));
   }
 
   save(card) {
     return this.#write(this.find(card.id) ? this.cards.map((old) => (old.id === card.id ? card : old)) : [...this.cards, card]);
   }
+  /** Pridá všetky karty naraz, alebo pri chybe žiadnu. */
+  addAll(cards) { return this.#write([...this.cards, ...cards]); }
   delete(id) { return this.#write(this.cards.filter((card) => card.id !== id)); }
   markUsed(id, time = Date.now()) {
     const card = this.find(id);
@@ -95,4 +97,6 @@ export function largeRows(number) {
     .flatMap((run) => { const all = [...run]; return all.length <= 8 ? [run] : Array.from({ length: Math.ceil(all.length / 6) }, (_, i) => all.slice(i * 6, i * 6 + 6).join('')); });
 }
 
+/** Koľko názvov ešte chýba, napríklad „Chýbajú 2 názvy“. */
+export function missingLabel(n) { return n === 1 ? 'Chýba 1 názov' : n >= 2 && n <= 4 ? `Chýbajú ${n} názvy` : `Chýba ${n} názvov`; }
 export function countLabel(n) { return n === 1 ? '1 karta' : n >= 2 && n <= 4 ? `${n} karty` : `${n} kariet`; }

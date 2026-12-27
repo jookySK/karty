@@ -1,10 +1,12 @@
 import { KINDS, encode, problem, guessKind, ridges, runs, decodeImage } from './codes.js';
-import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel } from './store.js';
+import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel } from './store.js';
+import { logoFor } from './logos.js';
 
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
 let photo = null; // adresa fotky, z ktorej je draft, aby sa z nej dal opísať názov
 let draft = null; // karta zo skenera alebo z fotky, kým ju človek neuloží
+let chosen = null; // viac fotiek vybraných naraz
 let query = '';
 let cleanup = () => {};
 
@@ -107,7 +109,7 @@ function up(parent) { if (depth() > 0) history.back(); else replace(parent); }
 function home() { if (depth() > 0) history.go(-depth()); else replace('/'); }
 addEventListener('popstate', render);
 // Zmena v inom okne tej istej aplikácie.
-addEventListener('storage', (event) => { if (event.key === store.key) { store.reload(); if (!location.hash.match(/upravit|nova|pridat/)) render(); } });
+addEventListener('storage', (event) => { if (event.key === store.key) { store.reload(); if (!location.hash.match(/upravit|nova|pridat|hromadne/)) render(); } });
 
 function render() {
   cleanup();
@@ -121,7 +123,9 @@ function render() {
   else if (card) view = detailView(card);
   else if (section === 'pridat') view = scannerView();
   else if (section === 'nova') view = editorView(draft ?? emptyCard(), true);
+  else if (section === 'hromadne' && chosen) view = batchView(chosen);
   else view = homeView();
+  if (section !== 'hromadne') chosen = null;
   if (section !== 'nova') { draft = null; if (photo) URL.revokeObjectURL(photo); photo = null; }
   app.replaceChildren(view);
   scrollTo(0, 0);
@@ -136,8 +140,11 @@ const newID = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(n
 
 // MARK: Zoznam
 
+const logoImage = (name) => { const logo = logoFor(name); return logo && h('img', { className: 'logo', src: `logos/${logo}.png`, alt: '' }); };
+// Biela plocha, aby bolo logo vidno na každej farbe karty.
+const logoPlate = (name) => { const image = logoImage(name); return image && h('span', { className: 'plate' }, image); };
 const tile = (card) => h('li', {}, h('button', { type: 'button', className: `card tile ${card.color}`, onclick: () => go(`/karta/${card.id}`) },
-  ridgesView(card.number), h('span', { className: 'name' }, card.name)));
+  ridgesView(card.number), h('span', { className: 'name' }, card.name), logoPlate(card.name)));
 const grid = (cards) => h('ul', { className: 'grid', role: 'list' }, cards.map(tile));
 
 function homeView() {
@@ -168,7 +175,7 @@ function overview(recent, refresh) {
     h('h1', {}, 'Karty'),
     h('button', { type: 'button', className: `card featured ${recent.color}`, onclick: () => go(`/karta/${recent.id}`) },
       ridgesView(recent.number),
-      h('span', { className: 'head' }, h('span', { className: 'name' }, recent.name), h('span', {}, recent.lastUsed ? 'Naposledy použitá' : 'Nová karta')),
+      h('span', { className: 'head' }, h('span', { className: 'name' }, recent.name), logoPlate(recent.name) || h('span', {}, recent.lastUsed ? 'Naposledy použitá' : 'Nová karta')),
       h('span', { className: 'code' }, codeView(recent, 92, 180), h('span', { className: 'number small' }, printedNumber(recent.number)))),
     h('div', { className: 'section' }, h('h2', {}, 'Všetky karty'), select),
     grid(store.sorted(select.value)),
@@ -220,7 +227,7 @@ function detailView(card) {
   return h('main', {}, ambience(card.color), h('div', { className: 'screen' },
     h('div', { className: 'bar' }, roundButton('close', 'Zavrieť', () => { lastShown = null; up('/'); }), roundButton('edit', 'Upraviť kartu', () => go(`/karta/${card.id}/upravit`))),
     h('h1', {}, card.name),
-    h('div', { className: 'code panel' }, codeView(card, 170, 260), h('p', { className: 'number' }, printedNumber(card.number))),
+    h('div', { className: 'code panel' }, logoImage(card.name), codeView(card, 170, 260), h('p', { className: 'number' }, printedNumber(card.number))),
     h('p', { className: 'dim small' }, 'Ak čítačka kód nevidí, zvýš jas displeja.')),
   h('div', { className: 'dock' }, wideButton('number', 'Ukázať číslo vo veľkom', () => go(`/karta/${card.id}/cislo`))));
 }
@@ -282,7 +289,7 @@ function editorView(original, isNew) {
     previewName.textContent = card.name || 'Názov obchodu';
     preview.className = `card preview ${color}`;
     glow.className = `ambience ${color}`;
-    preview.replaceChildren(ridgesView(card.number), previewName);
+    preview.replaceChildren(...[ridgesView(card.number), previewName, logoPlate(card.name)].filter(Boolean));
   }
 
   const form = h('form', {
@@ -389,11 +396,13 @@ function scannerView() {
   start();
 
   const file = h('input', {
-    type: 'file', accept: 'image/*', className: 'hidden', tabIndex: -1, 'aria-hidden': 'true',
+    type: 'file', accept: 'image/*', multiple: true, className: 'hidden', tabIndex: -1, 'aria-hidden': 'true',
     onchange: async () => {
-      const image = file.files[0];
+      const images = [...file.files];
+      const image = images[0];
       file.value = '';
       if (!image) return;
+      if (images.length > 1) { chosen = images; go('/hromadne'); return; }
       try {
         const code = await codeFromPhoto(image);
         if (code && active) { photo = URL.createObjectURL(image); accept(code); }
@@ -404,7 +413,118 @@ function scannerView() {
   });
   return h('main', { className: 'scanner' }, video, aim, h('div', { className: 'screen' },
     h('div', { className: 'bar' }, roundButton('close', 'Zavrieť', () => up('/')), h('h1', { className: 'title' }, 'Namier na čiarový kód'), h('span', { className: 'round' })), middle),
-  file, h('div', { className: 'dock' }, wideButton('keyboard', 'Zadať číslo', () => go('/nova')), wideButton('photo', 'Vybrať fotku', () => file.click())));
+  file, h('div', { className: 'dock' }, wideButton('keyboard', 'Zadať číslo', () => go('/nova')), wideButton('photo', 'Vybrať fotky', () => file.click())));
+}
+
+// MARK: Viac fotiek naraz
+
+/** Zmenšený obrázok, aby aj veľa fotiek zabralo málo pamäte. */
+async function smallCopy(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 1100 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = h('canvas', { width: Math.round(image.naturalWidth * scale), height: Math.round(image.naturalHeight * scale) });
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/jpeg', 0.85); });
+    return blob && URL.createObjectURL(blob);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function showPhoto(url) {
+  const close = () => { dialog.close(); dialog.remove(); };
+  const dialog = h('dialog', { className: 'photo', 'aria-label': 'Vybraná fotka', oncancel: (event) => { event.preventDefault(); close(); } },
+    h('div', { className: 'shot' }, h('img', { src: url, alt: 'Vybraná fotka karty' })),
+    h('button', { type: 'button', className: 'wide', onclick: close }, 'Zavrieť'));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function batchView(files) {
+  let active = true;
+  let reading = true;
+  const cards = [];
+  const urls = [];
+  onLeave(() => { active = false; urls.forEach((url) => URL.revokeObjectURL(url)); });
+
+  const status = h('p', { className: 'hint', role: 'status' });
+  const list = h('ul', { className: 'batch', role: 'list' });
+  const skipped = h('ul', { className: 'batch', role: 'list' });
+  const rest = h('section', { hidden: true }, h('h2', {}, 'Nepridané'), skipped);
+  const save = h('button', { type: 'submit', className: 'glass text' }, 'Uložiť');
+
+  const update = () => {
+    const missing = cards.filter((card) => !card.name).length;
+    save.disabled = reading || !cards.length || missing > 0;
+    if (reading) return;
+    const text = !cards.length ? 'Niet čo uložiť. Vyber iné fotky alebo zadaj číslo ručne.'
+      : missing ? `${missingLabel(missing)}. Pomôže ti obrázok, ťuknutím sa zväčší.` : `Na uloženie: ${countLabel(cards.length)}.`;
+    if (status.textContent !== text) status.textContent = text;
+  };
+  const thumbnail = (url) => (url ? h('button', { type: 'button', className: 'thumb', 'aria-label': 'Zväčšiť fotku', onclick: () => showPhoto(url) }, h('img', { src: url, alt: '' })) : h('span', { className: 'thumb' }));
+  const skip = (url, text, detail) => { rest.hidden = false; skipped.append(h('li', {}, thumbnail(url), h('div', {}, h('strong', {}, text), h('span', { className: 'hint' }, detail)))); };
+
+  const add = (code, url) => {
+    const old = store.duplicate(code.text);
+    if (old) { skip(url, 'Túto kartu už máš', `Je uložená ako ${old.name}.`); return; }
+    if (cards.some((card) => card.number === code.text)) { skip(url, 'Rovnaká karta je na inej fotke', printedNumber(code.text)); return; }
+    const card = { ...emptyCard(code), color: store.leastUsedColor(cards), added: Date.now() - cards.length };
+    cards.push(card);
+    const logo = h('span', { className: 'spot' });
+    const name = h('input', {
+      placeholder: 'Názov obchodu', 'aria-label': `Názov obchodu pre kartu ${printedNumber(card.number)}`, autocomplete: 'off', enterKeyHint: 'next', maxLength: 60,
+      oninput: () => { card.name = name.value.trim(); logo.replaceChildren(...[logoPlate(card.name)].filter(Boolean)); update(); },
+      onkeydown: (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault(); // Enter ide na ďalšiu kartu, neukladá
+        const all = [...list.querySelectorAll('input')];
+        (all[all.indexOf(name) + 1] ?? name)[all.indexOf(name) + 1 < all.length ? 'focus' : 'blur']();
+      },
+    });
+    const row = h('li', { className: card.color }, thumbnail(url),
+      h('div', {}, name, h('span', { className: 'number small' }, printedNumber(card.number)), logo),
+      roundButton('close', `Nepridať kartu ${printedNumber(card.number)}`, () => { cards.splice(cards.indexOf(card), 1); row.remove(); update(); heading.focus({ preventScroll: true }); }));
+    list.append(row);
+  };
+
+  const read = async () => {
+    for (const [index, file] of files.entries()) {
+      status.textContent = `Čítam fotku ${index + 1} z ${files.length}…`;
+      await new Promise((resolve) => { setTimeout(resolve, 30); }); // nech sa stihne prekresliť
+      if (!active) return;
+      let url = null;
+      try {
+        url = await smallCopy(file);
+        if (url) urls.push(url);
+        const code = await codeFromPhoto(file);
+        if (!active) { if (url) URL.revokeObjectURL(url); return; }
+        if (code) add(code, url); else skip(url, 'Kód sme nenašli', 'Pridaj ju ručne alebo skús ostrejšiu fotku.');
+      } catch { if (active) skip(url, 'Fotka sa nedá otvoriť', file.name); }
+      update();
+    }
+    reading = false;
+    update();
+  };
+
+  const leave = async () => {
+    if (!cards.length || await ask({ title: 'Zahodiť načítané karty?', text: 'Zatiaľ nie sú uložené.', action: 'Zahodiť', danger: true })) home();
+  };
+  const heading = h('h1', { className: 'title' }, 'Karty z fotiek');
+  update();
+  read();
+  return h('main', {}, ambience(store.leastUsedColor()), h('form', {
+    className: 'screen', noValidate: true,
+    onsubmit: (event) => {
+      event.preventDefault();
+      if (save.disabled) return;
+      if (!store.addAll(cards)) { reportProblem(); return; }
+      navigator.storage?.persist?.().catch(() => {});
+      query = '';
+      home();
+    },
+  }, h('div', { className: 'bar' }, roundButton('close', 'Zrušiť', leave), heading, save), status, list, rest));
 }
 
 async function codeFromPhoto(file) {
