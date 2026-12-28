@@ -4,7 +4,7 @@ import { decodeQR } from './qr.js';
 import { logoFor } from './logos.js';
 import { NameReader } from './ocr.js';
 
-const VERSION = 11; // rovnaké číslo ako CACHE v sw.js
+const VERSION = 12; // rovnaké číslo ako CACHE v sw.js
 
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
@@ -153,6 +153,9 @@ const tile = (card) => h('li', {}, h('button', { type: 'button', className: `car
   ridgesView(card.number), h('span', { className: 'name' }, card.name), logoPlate(card.name)));
 const grid = (cards) => h('ul', { className: 'grid', role: 'list' }, cards.map(tile));
 
+/** Nadpis s číslom verzie, aby bolo vidno, že sa appka aktualizovala. */
+const homeTitle = () => h('div', { className: 'home-title' }, h('h1', {}, 'Karty'), h('span', { className: 'dim small' }, `Verzia ${VERSION}`));
+
 function homeView() {
   if (!store.cards.length) return emptyView();
   const recent = store.sorted()[0];
@@ -178,7 +181,7 @@ function overview(recent, refresh) {
   }, h('option', { value: 'recent' }, 'Naposledy použité'), h('option', { value: 'name' }, 'Podľa názvu'));
   select.value = order === 'name' ? 'name' : 'recent';
   return [
-    h('h1', {}, 'Karty'),
+    homeTitle(),
     backupReminder(refresh),
     h('button', { type: 'button', className: `card featured ${recent.color}`, onclick: () => go(`/karta/${recent.id}`) },
       ridgesView(recent.number),
@@ -254,7 +257,7 @@ function backupView(refresh) {
   const when = time && new Date(time).toLocaleDateString('sk-SK', { day: 'numeric', month: 'long', year: 'numeric' });
   const text = !time ? 'Zatiaľ bez zálohy.' : `Posledná záloha: ${when}.${isBackedUp() ? '' : ' Odvtedy sa karty zmenili.'}`;
   return h('section', {}, h('h2', {}, 'Záloha'), h('p', { className: 'dim small' }, text),
-    h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh)), ...restoreButton('Obnoviť')), h('p', { className: 'dim small' }, `Verzia ${VERSION}`));
+    h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh)), ...restoreButton('Obnoviť')));
 }
 
 function results() {
@@ -284,7 +287,7 @@ const isAppleMobile = () => /iPhone|iPad/.test(navigator.userAgent) || (navigato
 function emptyView() {
   const sample = (color, number) => h('div', { className: `card ${color}` }, ridgesView(number));
   return h('main', {}, ambience('green'), h('div', { className: 'screen empty' },
-    h('h1', {}, 'Karty'),
+    homeTitle(),
     h('div', { className: 'fan', 'aria-hidden': 'true' }, sample('yellow', '2907681432053'), sample('pink', '2944108263173'), sample('green', '2910473055828')),
     h('div', { className: 'center' }, h('h2', {}, 'Pridaj si prvú kartu'), h('p', { className: 'dim' }, 'Naskenuj kód z plastovej karty. Pri pokladni ho potom ukážeš z telefónu.')),
     isAppleMobile() && !isInstalled() && h('div', { className: 'tip' }, h('strong', {}, 'Najprv si daj Karty na plochu'),

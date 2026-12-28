@@ -35,6 +35,7 @@ button, input, select { font: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 h1:focus { outline: none; }
+.home-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
 
 /* Obrazovka s jemnou žiarou vo farbe karty */
 .screen {
