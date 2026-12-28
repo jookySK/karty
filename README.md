@@ -26,11 +26,25 @@ Zobrazí kódy EAN-13, EAN-8, Code 128 a QR.
 3. Rozbaľ ďalšie možnosti a ťukni na **Pridať na plochu**.
 4. Karty pridávaj až v aplikácii na ploche. Tie, ktoré pridáš v Safari, sa do nej neprenesú.
 
+## Ako si ju dať na plochu Androidu
+
+1. Otvor [jookysk.github.io/karty](https://jookysk.github.io/karty/) v Chrome.
+2. Ťukni na ponuku **⋮** vpravo hore.
+3. Zvoľ **Pridať na plochu** alebo **Inštalovať aplikáciu**. Názov sa líši podľa verzie.
+
+Na Androide aplikácia zatiaľ nebola vyskúšaná. Ak niečo nefunguje, založ [issue](https://github.com/jookySK/karty/issues).
+
+## Prenos do iného telefónu
+
+Karty sa medzi telefónmi neprenášajú samy. V starom telefóne ťukni na **Zálohovať**, súbor si pošli do nového a tam zvoľ **Obnoviť zo zálohy**. Doplnia sa iba chýbajúce karty.
+
+Na iPhone sa záloha dá uložiť do Súborov, napríklad na iCloud Drive. Na Androide sa uloží medzi stiahnuté súbory.
+
 ## Súkromie
 
 Karty sú uložené iba v tvojom telefóne. Aplikácia ich nikam neposiela, nemá účty, reklamy ani meranie návštevnosti. Fotky sa čítajú priamo v telefóne.
 
-Keď aplikáciu z plochy odstrániš, zmažú sa aj karty v nej. Predtým si ulož zálohu. Súbor so zálohou nie je zašifrovaný, preto ho nikomu neposielaj.
+Keď aplikáciu z plochy odstrániš, zmažú sa aj karty v nej. Predtým si ulož zálohu. Súbor so zálohou nie je zašifrovaný, preto ho neposielaj nikomu inému.
 
 ## Obmedzenia
 
