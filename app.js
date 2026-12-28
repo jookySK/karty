@@ -1,10 +1,10 @@
 import { KINDS, encode, problem, guessKind, ridges, runs, findBars } from './codes.js';
-import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel, backupText, readBackup, missingCards } from './store.js';
+import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel, backupText, readBackup, missingCards, SHORTCUT, shortcutURL } from './store.js';
 import { findQR } from './qr.js';
 import { logoFor } from './logos.js';
 import { NameReader } from './ocr.js';
 
-const VERSION = 14; // rovnaké číslo ako CACHE v sw.js
+const VERSION = 15; // rovnaké číslo ako CACHE v sw.js
 
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
@@ -91,7 +91,7 @@ function ask({ title, text, action, danger, cancel = danger }) {
     const dialog = h('dialog', { 'aria-labelledby': 'dialog-title', oncancel: (event) => { event.preventDefault(); finish(false); } },
       h('h2', { id: 'dialog-title' }, title), h('p', {}, text),
       h('button', { type: 'button', className: `wide ${danger ? 'danger' : ''}`, onclick: () => finish(true) }, action),
-      cancel && h('button', { type: 'button', className: 'wide', onclick: () => finish(false) }, 'Zrušiť'));
+      cancel && h('button', { type: 'button', className: 'wide', onclick: () => finish(false) }, typeof cancel === 'string' ? cancel : 'Zrušiť'));
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -128,6 +128,7 @@ function render() {
   if (card && page === 'cislo') view = numberView(card);
   else if (card && page === 'upravit') view = editorView(card, false);
   else if (card) view = detailView(card);
+  else if (section === 'zaloha') view = shortcutView();
   else if (section === 'pridat') view = scannerView();
   else if (section === 'nova') view = editorView(draft ?? emptyCard(), true);
   else if (section === 'hromadne' && chosen) view = batchView(chosen);
@@ -203,7 +204,58 @@ const isBackedUp = () => backupState().signature === store.signature();
 const DAY = 86400000;
 
 /** Webová aplikácia nesmie zapisovať súbory sama, preto stačí jedno ťuknutie a zvyšok urobí systém. */
-async function backUp(refresh) {
+function backUp(refresh) { if (backupState().shortcut) backUpByShortcut(); else backUpToFile(refresh); }
+
+/** Skratky nám výsledok neoznámia. Zálohu preto uznáme, až keď sa appka naozaj prepla a človek sa vrátil. */
+function backUpByShortcut() {
+  const time = Date.now();
+  setBackupState({ sent: { signature: store.signature(), time } });
+  location.href = shortcutURL(store.cards, time);
+}
+function leftForShortcut() {
+  const { sent } = backupState();
+  // Neskoršie zatvorenie appky už so zálohou nesúvisí, napríklad keď človek otvorenie Skratiek odmietol.
+  if (sent && !sent.left) setBackupState({ sent: Date.now() - sent.time < 10000 ? { ...sent, left: true } : null });
+}
+async function backFromShortcut() {
+  const { sent, shortcut } = backupState();
+  if (!sent?.left || document.visibilityState !== 'visible') return;
+  setBackupState({ sent: null });
+  // Prvýkrát sa opýtame, potom skratke veríme. Keď zlyhá, chybu ukáže appka Skratky.
+  if (!shortcut && !await ask({ title: 'Uložila sa záloha?', text: 'V Súboroch na iCloud Drive má byť v priečinku Skratky súbor Karty.', action: 'Áno, uložila sa', cancel: 'Nie' })) return;
+  setBackupState({ shortcut: true, signature: sent.signature, time: sent.time });
+  if (location.hash === '#/zaloha') up('/'); else if (!/upravit|nova|pridat|hromadne/.test(location.hash)) render();
+}
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leftForShortcut(); else backFromShortcut(); });
+
+const STEPS = [
+  ['Ťukni dole na ', 'Otvoriť Skratky', '. Otvorí sa nová prázdna skratka.'],
+  ['Vyhľadaj akciu ', 'Uložiť súbor', ' a ťukni na ňu.'],
+  ['Podrž prst na modrom slove ', 'Súbor', ' a vyber Vstup skratky.'],
+  ['Ťukni na modrú šípku a vypni ', 'Opýtať sa na miesto uloženia', '.'],
+  ['Do poľa Podcesta napíš ', 'Karty.txt', '.'],
+  ['Zapni ', 'Prepísať súbor, ak existuje', '.'],
+  ['Hore ťukni na názov skratky, zvoľ Premenovať a napíš ', SHORTCUT, '.'],
+  ['Vráť sa sem a ťukni na ', 'Vyskúšať zálohu', '. Keď sa Skratky opýtajú na povolenie, zvoľ Vždy povoliť. Späť sa dostaneš ťuknutím na Karty vľavo hore.'],
+];
+
+function shortcutView() {
+  const on = backupState().shortcut;
+  return h('main', {}, ambience('sky'), h('div', { className: 'screen' },
+    h('div', { className: 'bar' }, roundButton('back', 'Späť', () => up('/'))),
+    h('h1', {}, 'Záloha na iCloud'),
+    h('p', { className: 'dim' }, on ? 'Zapnutá. Po ťuknutí na Zálohovať uloží skratka karty na iCloud Drive, do súboru Karty v priečinku Skratky.'
+      : 'Raz si v appke Skratky vytvoríš skratku. Potom stačí ťuknúť na Zálohovať a karty sa uložia na iCloud Drive, bez vyberania priečinka.'),
+    h('div', { className: 'tip' }, h('strong', {}, 'Vždy sa uloží len posledná záloha'),
+      h('span', { className: 'dim small' }, 'Nová prepíše predchádzajúcu. Ak máš v novom telefóne staršiu zálohu, najprv z nej karty obnov.')),
+    h('ol', { className: 'steps' }, STEPS.map(([before, bold, after]) => h('li', {}, before, h('strong', {}, bold), after))),
+    wideButton(null, 'Otvoriť Skratky', () => { location.href = 'shortcuts://create-shortcut'; }, on ? '' : 'prominent'),
+    store.cards.length > 0 && wideButton(null, 'Vyskúšať zálohu', backUpByShortcut),
+    wideButton(null, 'Uložiť do súboru', () => backUpToFile(() => up('/'))),
+    on && wideButton(null, 'Nepoužívať skratku', () => { setBackupState({ shortcut: false }); up('/'); })));
+}
+
+async function backUpToFile(refresh) {
   const signature = store.signature();
   const time = Date.now();
   const file = new File([backupText(store.cards, time)], `karty-zaloha-${new Date(time).toLocaleDateString('sv')}.json`, { type: 'application/json' });
@@ -224,13 +276,13 @@ async function backUp(refresh) {
 
 function restoreButton(label, style = '') {
   const file = h('input', {
-    type: 'file', accept: '.json,application/json', className: 'hidden restore', tabIndex: -1, 'aria-hidden': 'true',
+    type: 'file', accept: '.json,.txt,application/json,text/plain', className: 'hidden restore', tabIndex: -1, 'aria-hidden': 'true',
     onchange: async () => {
       const chosenFile = file.files[0];
       file.value = '';
       if (!chosenFile) return;
       const backup = readBackup(await chosenFile.text().catch(() => ''));
-      if (!backup) { ask({ title: 'Toto nie je záloha Kariet', text: 'Vyber súbor, ktorý sa začína na karty-zaloha.', action: 'OK' }); return; }
+      if (!backup) { ask({ title: 'Toto nie je záloha Kariet', text: 'Vyber súbor Karty alebo súbor, ktorý sa začína na karty-zaloha.', action: 'OK' }); return; }
       const cards = missingCards(backup, store.cards);
       if (!cards.length) { ask({ title: 'Nič nechýba', text: 'Všetky karty zo zálohy už v telefóne máš.', action: 'OK' }); return; }
       if (!await ask({ title: `Obnoviť ${countLabel(cards.length)}?`, text: 'Pridajú sa k tým, ktoré už máš. Žiadna sa neprepíše.', action: 'Obnoviť', cancel: true })) return;
@@ -248,7 +300,7 @@ function backupReminder(refresh) {
   const { later = 0 } = backupState();
   if (isBackedUp() || Date.now() < later) return null;
   return h('div', { className: 'tip' }, h('strong', {}, backupState().time ? 'Karty sa od poslednej zálohy zmenili' : 'Karty ešte nemajú zálohu'),
-    h('span', { className: 'dim small' }, 'Sú iba v tomto telefóne. Ulož si ich do Súborov na iCloud Drive.'),
+    h('span', { className: 'dim small' }, backupState().shortcut ? 'Stačí jedno ťuknutie, skratka ich uloží na iCloud Drive.' : 'Sú iba v tomto telefóne. Ulož si ich do Súborov na iCloud Drive.'),
     h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh), 'prominent'),
       wideButton(null, 'Neskôr', () => { setBackupState({ later: Date.now() + 7 * DAY }); refresh(); })));
 }
@@ -258,7 +310,8 @@ function backupView(refresh) {
   const when = time && new Date(time).toLocaleDateString('sk-SK', { day: 'numeric', month: 'long', year: 'numeric' });
   const text = !time ? 'Zatiaľ bez zálohy.' : `Posledná záloha: ${when}.${isBackedUp() ? '' : ' Odvtedy sa karty zmenili.'}`;
   return h('section', {}, h('h2', {}, 'Záloha'), h('p', { className: 'dim small' }, text),
-    h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh)), ...restoreButton('Obnoviť')));
+    h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh)), ...restoreButton('Obnoviť')),
+    isAppleMobile() && wideButton(null, backupState().shortcut ? 'Záloha na iCloud je zapnutá' : 'Nastaviť zálohu na iCloud', () => go('/zaloha')));
 }
 
 function results() {
@@ -698,6 +751,7 @@ async function codeFromPhoto(file) {
 }
 
 render();
+backFromShortcut(); // systém mohol appku medzitým zavrieť
 
 // Nová verzia sa prevezme sama: hneď na hlavnej obrazovke, inak po návrate na ňu.
 const worker = navigator.serviceWorker;

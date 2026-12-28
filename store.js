@@ -79,6 +79,11 @@ export class CardStore {
 
 export const backupText = (cards, time = Date.now()) => JSON.stringify({ app: 'karty', version: 1, created: new Date(time).toISOString(), cards }, null, 1);
 
+/** Názov skratky v appke Skratky, ktorá zálohu uloží na iCloud Drive. */
+export const SHORTCUT = 'Karty';
+/** Adresa, ktorá skratke odovzdá celú zálohu. Ostáva v telefóne, nikam sa neposiela. */
+export const shortcutURL = (cards, time = Date.now()) => `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(JSON.stringify(JSON.parse(backupText(cards, time))))}`;
+
 /** Karty zo súboru zálohy, alebo null, keď to nie je naša záloha. */
 export function readBackup(text) {
   try {

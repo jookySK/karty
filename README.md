@@ -13,7 +13,7 @@ Vernostné karty na jednom mieste, vždy poruke pri pokladni. Webová aplikácia
 - **Prečítať názov obchodu z fotky**, podľa loga alebo podľa textu.
 - **Ukázať kód pri pokladni** alebo číslo karty vo veľkom, keď čítačka kód nevidí.
 - **Rozoznať obchod podľa názvu** a doplniť logo.
-- **Zálohovať a obnoviť** karty cez súbor, napríklad na iCloud Drive.
+- **Zálohovať a obnoviť** karty cez súbor. Na iPhone aj jedným ťuknutím na iCloud Drive.
 - **Hľadať a triediť** karty podľa názvu alebo posledného použitia.
 - Tmavý režim a veľké písmo podľa nastavenia telefónu.
 
@@ -34,6 +34,21 @@ Zobrazí kódy EAN-13, EAN-8, Code 128 a QR.
 
 Na Androide aplikácia zatiaľ nebola vyskúšaná. Ak niečo nefunguje, založ [issue](https://github.com/jookySK/karty/issues).
 
+## Záloha na iCloud jedným ťuknutím
+
+Na iPhone si raz vytvoríš skratku. Potom stačí v Kartách ťuknúť na **Zálohovať** a skratka uloží karty na iCloud Drive. Rovnaký návod je aj v aplikácii dole pod **Nastaviť zálohu na iCloud**.
+
+1. V appke **Skratky** vytvor novú skratku.
+2. Vyhľadaj akciu **Uložiť súbor** a ťukni na ňu.
+3. Podrž prst na modrom slove **Súbor** a vyber **Vstup skratky**.
+4. Ťukni na modrú šípku a vypni **Opýtať sa na miesto uloženia**.
+5. Do poľa **Podcesta** napíš `Karty.txt`.
+6. Zapni **Prepísať súbor, ak existuje**.
+7. Hore ťukni na názov skratky, zvoľ **Premenovať** a napíš `Karty`.
+8. V Kartách otvor **Nastaviť zálohu na iCloud** a ťukni na **Vyskúšať zálohu**. Keď sa Skratky opýtajú na povolenie, zvoľ **Vždy povoliť**.
+
+Zálohu nájdeš v Súboroch na iCloud Drive, v priečinku Skratky. Obnovíš ju cez **Obnoviť**, stačí vybrať súbor Karty. Každá nová záloha prepíše predchádzajúcu, preto v novom telefóne karty najprv obnov.
+
 ## Prenos do iného telefónu
 
 Karty sa medzi telefónmi neprenášajú samy. V starom telefóne ťukni na **Zálohovať**, súbor si pošli do nového a tam zvoľ **Obnoviť zo zálohy**. Doplnia sa iba chýbajúce karty.
@@ -48,7 +63,8 @@ Keď aplikáciu z plochy odstrániš, zmažú sa aj karty v nej. Predtým si ulo
 
 ## Obmedzenia
 
-- Zálohu treba potvrdiť ťuknutím, webová aplikácia nesmie ukladať súbory sama.
+- Zálohu treba spustiť ťuknutím, webová aplikácia nesmie ukladať súbory sama. Keď sa karty zmenia, pripomenie ti ju.
+- Pri zálohe na iCloud sa otvorí appka Skratky, späť sa dostaneš ťuknutím na **Karty** vľavo hore.
 - Názov prečítaný z fotky môže byť nesprávny alebo chýbať, preto ho pred uložením skontroluj.
 - Čítanie textu sa pri prvom použití stiahne (asi 5,5 MB). Potom funguje aj bez internetu.
 - Niektoré obchody menia kód vo svojej aplikácii. Uložený screenshot takého kódu môže prestať platiť.
