@@ -2,6 +2,7 @@ import { KINDS, encode, problem, guessKind, ridges, runs, decodeImage } from './
 import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel, backupText, readBackup, missingCards } from './store.js';
 import { decodeQR } from './qr.js';
 import { logoFor } from './logos.js';
+import { NameReader } from './ocr.js';
 
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
@@ -346,6 +347,22 @@ function editorView(original, isNew) {
   const preview = h('div', { 'aria-hidden': 'true' });
   const hint = h('p', { className: 'hint', role: 'status' });
   const save = h('button', { type: 'submit', className: 'glass text' }, 'Uložiť');
+  const reading = h('p', { className: 'hint', role: 'status' });
+  if (isNew && photo && !original.name) {
+    const reader = new NameReader();
+    let active = true;
+    let touched = false;
+    name.addEventListener('input', () => { touched = true; });
+    onLeave(() => { active = false; reader.close(); });
+    reading.textContent = 'Čítam názov z obrázka…';
+    reader.read(photo).catch(() => null).then((found) => {
+      reader.close();
+      if (!active) return;
+      if (touched) { reading.textContent = 'Obrázok, z ktorého je kód:'; return; }
+      reading.textContent = found ? 'Názov sme prečítali z obrázka. Skontroluj ho.' : 'Názov sme na obrázku nenašli. Opíš ho podľa neho.';
+      if (found) { name.value = found; update(); }
+    });
+  }
   const glow = ambience(color);
   const close = () => up(isNew ? '/' : `/karta/${original.id}`);
 
@@ -378,7 +395,7 @@ function editorView(original, isNew) {
   preview,
   h('div', {}, h('div', { className: 'fields' },
     h('label', { className: 'field' }, 'Obchod', name), h('label', { className: 'field' }, 'Číslo', number), h('label', { className: 'field' }, 'Typ kódu', kind)), hint),
-  isNew && photo && h('div', { className: 'source' }, h('p', { className: 'hint' }, 'Názov obchodu z obrázka prečítať nevieme. Opíš ho podľa neho.'),
+  isNew && photo && h('div', { className: 'source' }, reading,
     h('div', { className: 'shot', tabIndex: 0, role: 'group', 'aria-label': 'Vybraná fotka' }, h('img', { src: photo, alt: 'Vybraná fotka karty' }))),
   h('fieldset', {}, h('legend', {}, 'Farba'), h('div', { className: 'fields swatches' }, Object.entries(COLORS).map(([value, title]) =>
     h('label', { className: `swatch ${value}` }, h('input', { type: 'radio', name: 'farba', value, checked: value === color, 'aria-label': title, onchange: () => { color = value; update(); } }), h('span', {}, icon('check')))))),
@@ -522,7 +539,10 @@ function batchView(files) {
   let reading = true;
   const cards = [];
   const urls = [];
-  onLeave(() => { active = false; urls.forEach((url) => URL.revokeObjectURL(url)); });
+  const reader = new NameReader();
+  const unnamed = []; // karty, ktorým ešte skúsime prečítať názov: { file, card, fill }
+  let guessed = false;
+  onLeave(() => { active = false; reader.close(); urls.forEach((url) => URL.revokeObjectURL(url)); });
 
   const status = h('p', { className: 'hint', role: 'status' });
   const list = h('ul', { className: 'batch', role: 'list' });
@@ -535,15 +555,17 @@ function batchView(files) {
     const wrong = cards.filter(trouble).length;
     save.disabled = reading || !cards.length || missing > 0 || wrong > 0;
     if (reading) return;
+    const waiting = unnamed.filter((item) => !item.card.name && cards.includes(item.card)).length;
+    if (waiting) { status.textContent = `Čítam názvy obchodov. ${missingLabel(waiting)}…`; return; }
     const text = !cards.length ? 'Niet čo uložiť. Vyber iné fotky alebo zadaj číslo ručne.'
-      : missing ? `${missingLabel(missing)}. Pomôže ti obrázok, ťuknutím sa zväčší.` : wrong ? 'Skontroluj čísla kariet.' : `Na uloženie: ${countLabel(cards.length)}.`;
+      : missing ? `${missingLabel(missing)}. Pomôže ti obrázok, ťuknutím sa zväčší.` : wrong ? 'Skontroluj čísla kariet.' : `Na uloženie: ${countLabel(cards.length)}.${guessed ? ' Skontroluj názvy, prečítali sme ich z fotiek.' : ''}`;
     if (status.textContent !== text) status.textContent = text;
   };
   const thumbnail = (url) => (url ? h('button', { type: 'button', className: 'thumb', 'aria-label': 'Zväčšiť fotku', onclick: () => showPhoto(url) }, h('img', { src: url, alt: '' })) : h('span', { className: 'thumb' }));
-  const skip = (url, text, detail, manual) => {
+  const skip = (url, text, detail, file) => {
     rest.hidden = false;
     const row = h('li', {}, thumbnail(url), h('div', {}, h('strong', {}, text), h('span', { className: 'hint' }, detail),
-      manual && h('button', { type: 'button', className: 'glass small-button', onclick: () => { row.remove(); rest.hidden = !skipped.children.length; add(null, url).focus(); } }, 'Zadať číslo')));
+      file && h('button', { type: 'button', className: 'glass small-button', onclick: () => { row.remove(); rest.hidden = !skipped.children.length; add(null, url, file).focus(); if (!reading) readNames(); } }, 'Zadať číslo')));
     skipped.append(row);
   };
   /** Prečo sa karta ešte nedá uložiť, alebo prázdny text. */
@@ -555,16 +577,19 @@ function batchView(files) {
     return problem(card.number, card.kind) ?? '';
   };
 
-  const add = (code, url) => {
+  const add = (code, url, file) => {
     const old = code && store.duplicate(code.text);
     if (old) { skip(url, 'Túto kartu už máš', `Je uložená ako ${old.name}.`); return; }
     if (code && cards.some((card) => card.number === code.text)) { skip(url, 'Rovnaká karta je na inej fotke', printedNumber(code.text)); return; }
     const card = { ...emptyCard(code ?? undefined), color: store.leastUsedColor(cards), added: Date.now() - cards.length };
     cards.push(card);
+    let touched = false;
     const logo = h('span', { className: 'spot' });
+    const show = () => { card.name = name.value.trim(); logo.replaceChildren(...[logoPlate(card.name)].filter(Boolean)); update(); };
+    unnamed.push({ file, card, fill: (found) => { if (!found || touched || name.value) return; name.value = found; guessed = true; show(); } });
     const name = h('input', {
       placeholder: 'Názov obchodu', 'aria-label': code ? `Názov obchodu pre kartu ${printedNumber(card.number)}` : 'Názov obchodu', autocomplete: 'off', enterKeyHint: 'next', maxLength: 60,
-      oninput: () => { card.name = name.value.trim(); logo.replaceChildren(...[logoPlate(card.name)].filter(Boolean)); update(); },
+      oninput: () => { touched = true; show(); },
       onkeydown: (event) => {
         if (event.key !== 'Enter') return;
         event.preventDefault(); // Enter ide na ďalšiu kartu, neukladá
@@ -597,12 +622,29 @@ function batchView(files) {
         if (url) urls.push(url);
         const code = await codeFromPhoto(file);
         if (!active) { if (url) URL.revokeObjectURL(url); return; }
-        if (code) add(code, url); else skip(url, 'Kód sme nenašli', 'Opíš číslo z obrázka alebo skús ostrejšiu fotku.', true);
+        if (code) add(code, url, file); else skip(url, 'Kód sme nenašli', 'Opíš číslo z obrázka alebo skús ostrejšiu fotku.', file);
       } catch { if (active) skip(url, 'Fotka sa nedá otvoriť', file.name); }
       update();
     }
     reading = false;
     update();
+    readNames();
+  };
+
+  /** Názvy až po kódoch, aby bol zoznam hneď použiteľný. */
+  let naming = false;
+  const readNames = async () => {
+    if (naming) return;
+    naming = true;
+    while (active && unnamed.length) {
+      const [item] = unnamed;
+      const found = item.card.name || !cards.includes(item.card) ? null : await reader.read(item.file).catch(() => null);
+      if (!active) return;
+      unnamed.shift();
+      item.fill(found);
+      update();
+    }
+    naming = false;
   };
 
   const leave = async () => {

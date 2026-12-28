@@ -10,6 +10,7 @@ Vernostné karty na jednom mieste, vždy poruke pri pokladni. Webová aplikácia
 
 - **Pridať kartu** naskenovaním čiarového alebo QR kódu, z fotky alebo opísaním čísla.
 - **Pridať viac kariet naraz** z viacerých screenshotov.
+- **Prečítať názov obchodu z fotky**, podľa loga alebo podľa textu.
 - **Ukázať kód pri pokladni** alebo číslo karty vo veľkom, keď čítačka kód nevidí.
 - **Rozoznať obchod podľa názvu** a doplniť logo.
 - **Zálohovať a obnoviť** karty cez súbor, napríklad na iCloud Drive.
@@ -34,12 +35,13 @@ Keď aplikáciu z plochy odstrániš, zmažú sa aj karty v nej. Predtým si ulo
 ## Obmedzenia
 
 - Zálohu treba potvrdiť ťuknutím, webová aplikácia nesmie ukladať súbory sama.
-- Názov obchodu treba pri pridaní z fotky dopísať.
+- Názov prečítaný z fotky môže byť nesprávny alebo chýbať, preto ho pred uložením skontroluj.
+- Čítanie textu sa pri prvom použití stiahne (asi 5,5 MB). Potom funguje aj bez internetu.
 - Niektoré obchody menia kód vo svojej aplikácii. Uložený screenshot takého kódu môže prestať platiť.
 
 ## Pre vývojárov
 
-Čisté HTML, CSS a JavaScript, bez knižníc a bez zostavovania. Service worker potrebuje `localhost` alebo HTTPS:
+Čisté HTML, CSS a JavaScript bez zostavovania. Jediná knižnica je [Tesseract.js](https://github.com/naptha/tesseract.js) na čítanie textu, v priečinku `ocr` aj s licenciou Apache 2.0. Service worker potrebuje `localhost` alebo HTTPS:
 
 ```bash
 python3 -m http.server 8000
@@ -53,6 +55,9 @@ Potom otvor `http://localhost:8000`.
 | `app.js` | obrazovky, skener, import fotiek |
 | `codes.js` | kreslenie a čítanie kódov |
 | `qr.js` | čítanie QR kódov |
+| `ocr.js`, `names.js` | názov obchodu z fotky |
+| `lines.js`, `shapes.js` | hľadanie písma a porovnanie s tvarmi značiek |
+| `ocr/` | nezmenený Tesseract.js a slovenské dáta |
 | `store.js` | ukladanie kariet |
 | `logos.js`, `logos/` | logá podľa názvu obchodu |
 | `sw.js` | režim bez internetu |
