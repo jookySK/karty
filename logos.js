@@ -45,6 +45,14 @@ export const LOGOS = {
   "mcdonalds": ["mcdonald's", "mcdonalds", "mcdonald"],
   "kfc": ["kfc"],
   "burger-king": ["burger king"],
+  "metro": ["metro"],
+  "sportisimo": ["sportisimo"],
+  "brendon": ["brendon"],
+  "kraj": ["kraj"],
+  "peek-cloppenburg": ["peek", "cloppenburg", "p&c"],
+  "biedronka": ["biedronka"],
+  "feedo": ["feedo"],
+  "humanic": ["humanic"],
 };
 
 const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('’', "'").replace(/[^\p{L}\p{N}&']+/gu, ' ').trim();

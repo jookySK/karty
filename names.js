@@ -10,7 +10,7 @@ const KNOWN = [
   ['intersport', 'Intersport'], ['alza', 'Alza'], ['nay', 'NAY'], ['datart', 'Datart'], ['planeo', 'Planeo'], ['jysk', 'JYSK'], ['hornbach', 'Hornbach'], ['obi', 'OBI'], ['bauhaus', 'Bauhaus'],
   ['mountfield', 'Mountfield'], ['merkury market', 'Merkury Market'], ['panta rhei', 'Panta Rhei'], ['martinus', 'Martinus'], ['dracik', 'Dráčik'], ['tchibo', 'Tchibo'], ['costa', 'Costa'],
   ["mcdonald's", "McDonald's"], ['mcdonalds', "McDonald's"], ['kfc', 'KFC'], ['burger king', 'Burger King'], ['faxcopy', 'FaxCOPY'], ['shell', 'Shell'], ['action', 'Action'], ['slovnaft', 'Slovnaft'], ['omv', 'OMV'], ['orlen', 'Orlen'],
-  ['metro', 'Metro'], ['biedronka', 'Biedronka'], ['brendon', 'Brendon'], ['feedo', 'Feedo'], ['humanic', 'Humanic'],
+  ['metro', 'Metro'], ['biedronka', 'Biedronka'], ['brendon', 'Brendon'], ['feedo', 'Feedo'], ['humanic', 'Humanic'], ['kraj', 'KRAJ'],
   ['peek', 'Peek & Cloppenburg'], ['cloppenburg', 'Peek & Cloppenburg'], ['p&c', 'Peek & Cloppenburg'],
 ];
 

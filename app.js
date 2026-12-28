@@ -4,7 +4,7 @@ import { findQR } from './qr.js';
 import { logoFor } from './logos.js';
 import { NameReader } from './ocr.js';
 
-const VERSION = 13; // rovnaké číslo ako CACHE v sw.js
+const VERSION = 14; // rovnaké číslo ako CACHE v sw.js
 
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
