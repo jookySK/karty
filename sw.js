@@ -1,5 +1,5 @@
 // Pri každej zmene súborov zvýš verziu tu aj v app.js (VERSION), inak telefóny ostanú pri starej.
-const CACHE = 'karty-12';
+const CACHE = 'karty-13';
 const LOGOS = ' tesco lidl kaufland billa terno dm teta rossmann sephora douglas yves-rocher dr-max benu hm ca zara reserved lindex new-yorker pepco kik deichmann decathlon intersport alza nay datart ikea jysk hornbach obi bauhaus mountfield merkury-market action slovnaft omv orlen panta-rhei dracik tchibo costa mcdonalds kfc burger-king ';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'codes.js', 'qr.js', 'logos.js', 'names.js', 'lines.js', 'shapes.js', 'ocr.js', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png',
   ...LOGOS.trim().split(' ').map((name) => `logos/${name}.png`)];

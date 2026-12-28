@@ -1,13 +1,14 @@
-import { KINDS, encode, problem, guessKind, ridges, runs, decodeImage } from './codes.js';
+import { KINDS, encode, problem, guessKind, ridges, runs, findBars } from './codes.js';
 import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel, backupText, readBackup, missingCards } from './store.js';
-import { decodeQR } from './qr.js';
+import { findQR } from './qr.js';
 import { logoFor } from './logos.js';
 import { NameReader } from './ocr.js';
 
-const VERSION = 12; // rovnaké číslo ako CACHE v sw.js
+const VERSION = 13; // rovnaké číslo ako CACHE v sw.js
 
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
+let photoTop; // kde na nej začína kód
 let photo = null; // adresa fotky, z ktorej je draft, aby sa z nej dal opísať názov
 let draft = null; // karta zo skenera alebo z fotky, kým ju človek neuloží
 let chosen = null; // viac fotiek vybraných naraz
@@ -362,7 +363,7 @@ function editorView(original, isNew) {
     name.addEventListener('input', () => { touched = true; });
     onLeave(() => { active = false; reader.close(); });
     reading.textContent = 'Čítam názov z obrázka…';
-    reader.read(photo).catch(() => undefined).then((found) => {
+    reader.read(photo, photoTop).catch(() => undefined).then((found) => {
       reader.close();
       if (!active) return;
       if (touched) { reading.textContent = 'Obrázok, z ktorého je kód:'; return; }
@@ -432,17 +433,17 @@ async function nativeDetector() {
 async function findCode(canvas, detector, lines) {
   if (detector) {
     try {
-      for (const { rawValue, format } of await detector.detect(canvas)) {
-        const code = { text: format === 'upc_a' ? `0${rawValue}` : rawValue, kind: FORMATS[format] };
+      for (const { rawValue, format, boundingBox } of await detector.detect(canvas)) {
+        const code = { text: format === 'upc_a' ? `0${rawValue}` : rawValue, kind: FORMATS[format], top: boundingBox && Math.max(0, boundingBox.y / canvas.height) };
         if (rawValue && !problem(code.text, code.kind)) return code;
       }
     } catch { /* skúsime vlastný čítač */ }
   }
   const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-  const bars = decodeImage(image, lines);
+  const bars = findBars(image, lines);
   if (bars) return bars;
-  const text = decodeQR(image);
-  return text && !problem(text, 'qr') ? { text, kind: 'qr' } : null;
+  const qr = findQR(image);
+  return qr && !problem(qr.text, 'qr') ? { ...qr, kind: 'qr' } : null;
 }
 
 function scannerView() {
@@ -504,7 +505,7 @@ function scannerView() {
       if (images.length > 1) { chosen = images; go('/hromadne'); return; }
       try {
         const code = await codeFromPhoto(image);
-        if (code && active) { photo = URL.createObjectURL(image); accept(code); }
+        if (code && active) { photo = URL.createObjectURL(image); photoTop = code.top; accept(code); }
         else if (code) return;
         else if (active) ask({ title: 'Kód sme nenašli', text: 'Vyber ostrejšiu fotku, na ktorej je celý čiarový kód, alebo zadaj číslo ručne.', action: 'OK' });
       } catch { if (active) ask({ title: 'Fotka sa nedá otvoriť', text: 'Vyber inú fotku alebo zadaj číslo ručne.', action: 'OK' }); }
@@ -594,7 +595,7 @@ function batchView(files) {
     let touched = false;
     const logo = h('span', { className: 'spot' });
     const show = () => { card.name = name.value.trim(); logo.replaceChildren(...[logoPlate(card.name)].filter(Boolean)); update(); };
-    unnamed.push({ file, card, fill: (found) => { if (!found || touched || name.value) return; name.value = found; guessed = true; show(); } });
+    unnamed.push({ file, top: code?.top, card, fill: (found) => { if (!found || touched || name.value) return; name.value = found; guessed = true; show(); } });
     const name = h('input', {
       placeholder: 'Názov obchodu', 'aria-label': code ? `Názov obchodu pre kartu ${printedNumber(card.number)}` : 'Názov obchodu', autocomplete: 'off', enterKeyHint: 'next', maxLength: 60,
       oninput: () => { touched = true; show(); },
@@ -646,7 +647,7 @@ function batchView(files) {
     naming = true;
     while (active && unnamed.length) {
       const [item] = unnamed;
-      const found = item.card.name || !cards.includes(item.card) ? null : await reader.read(item.file).catch(() => { broken = true; return null; });
+      const found = item.card.name || !cards.includes(item.card) ? null : await reader.read(item.file, item.top).catch(() => { broken = true; return null; });
       if (!active) return;
       unnamed.shift();
       item.fill(found);

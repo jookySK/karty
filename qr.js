@@ -329,7 +329,10 @@ function readAt(bits, width, height, { a, b, c }, size) {
 }
 
 /** Text prvého QR kódu v obraze RGBA, alebo null. */
-export function decodeQR(image) {
+export function decodeQR(image) { return findQR(image)?.text ?? null; }
+
+/** Text QR kódu a top: kde na výšku začína, od 0 do 1. */
+export function findQR(image) {
   const { width, height } = image;
   for (const bits of blackAndWhite(image)) {
     for (const inverted of [false, true]) {
@@ -339,7 +342,11 @@ export function decodeQR(image) {
         for (const version of [guess, guess + 1, guess - 1]) {
           if (version < 1 || version > ALIGN.length) continue;
           const text = readAt(bits, width, height, corner, version * 4 + 17);
-          if (text) return text;
+          if (text) {
+            const { a, b, c, module } = corner;
+            const top = Math.min(a.y, b.y, c.y, b.y + c.y - a.y) - module * 3.5;
+            return { text, top: Math.max(0, top / height) };
+          }
         }
       }
     }

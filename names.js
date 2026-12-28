@@ -10,6 +10,8 @@ const KNOWN = [
   ['intersport', 'Intersport'], ['alza', 'Alza'], ['nay', 'NAY'], ['datart', 'Datart'], ['planeo', 'Planeo'], ['jysk', 'JYSK'], ['hornbach', 'Hornbach'], ['obi', 'OBI'], ['bauhaus', 'Bauhaus'],
   ['mountfield', 'Mountfield'], ['merkury market', 'Merkury Market'], ['panta rhei', 'Panta Rhei'], ['martinus', 'Martinus'], ['dracik', 'Dráčik'], ['tchibo', 'Tchibo'], ['costa', 'Costa'],
   ["mcdonald's", "McDonald's"], ['mcdonalds', "McDonald's"], ['kfc', 'KFC'], ['burger king', 'Burger King'], ['faxcopy', 'FaxCOPY'], ['shell', 'Shell'], ['action', 'Action'], ['slovnaft', 'Slovnaft'], ['omv', 'OMV'], ['orlen', 'Orlen'],
+  ['metro', 'Metro'], ['biedronka', 'Biedronka'], ['brendon', 'Brendon'], ['feedo', 'Feedo'], ['humanic', 'Humanic'],
+  ['peek', 'Peek & Cloppenburg'], ['cloppenburg', 'Peek & Cloppenburg'], ['p&c', 'Peek & Cloppenburg'],
 ];
 
 /** Texty tlačidiel a všeobecné popisy, ktoré nie sú názvom obchodu. */
@@ -18,7 +20,8 @@ const IGNORED = new Set(['hotovo', 'spat', 'upravit', 'zdielat', 'zrusit', 'zavr
   'karty', 'karta', 'moje karty', 'moja karta', 'vsetky karty', 'nova karta', 'vernostna karta', 'vernostne karty', 'zakaznicka karta', 'digitalna karta',
   'klubova karta', 'cislo karty', 'cislo', 'ciarovy kod', 'qr kod', 'kod', 'naposledy pouzita', 'naposledy pouzite', 'pridat kartu',
   'cards', 'card', 'my cards', 'my card', 'loyalty card', 'loyalty cards', 'card number', 'member', 'barcode', 'scan',
-  'body', 'kupony', 'moje kupony', 'tvoje kupony', 'zlavy', 'ponuky', 'letaky', 'obchody', 'predajne', 'poznamky', 'detail', 'points', 'coupons', 'offers',
+  'body', 'kupony', 'moje kupony', 'tvoje kupony', 'zlavy', 'ponuky', 'letaky', 'obchody', 'predajne', 'poznamky', 'detail', 'detaily', 'podrobnosti', 'spravovat', 'upravit kartu', 'zmazat kartu', 'odstranit kartu', 'fotografie', 'suvisiace ponuky', 'novy', 'nove',
+  'details', 'manage', 'edit card', 'delete card', 'notes', 'photos', 'related offers', 'new', 'points', 'coupons', 'offers',
   'lte', 'wifi', 'safari', 'ukazat cislo vo velkom']);
 
 /** Názov obchodu, ktorému patrí logo. */
@@ -50,13 +53,15 @@ export function knownName(lines) {
   return null;
 }
 
+const isIgnored = (text) => IGNORED.has(text) || (text.length >= 8 && [...IGNORED].some((word) => word.length >= 8 && almostSame(word, text)));
+
 /** Text upravený na názov, alebo null, keď to názov byť nemôže. */
 function tidy(text) {
   const name = text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}!&]+$/gu, '').replace(/\s+/g, ' ');
   const letters = name.match(/\p{L}/gu)?.length ?? 0;
   const digits = name.match(/\p{N}/gu)?.length ?? 0;
   if (letters < 3 || digits * 2 > letters || name.length > 30 || name.split(' ').length > 4) return null;
-  if (/[@|\\{}<>=_%€]|:\/\//.test(name) || IGNORED.has(plain(name))) return null;
+  if (/[@|\\{}<>=_%€]|:\/\//.test(name) || isIgnored(plain(name))) return null;
   return name;
 }
 

@@ -24,20 +24,42 @@ export class NameReader {
   #closed = false;
   #mode = null;
 
-  /** Názov obchodu z fotky (súbor alebo adresa), alebo null. */
-  async read(source) {
+  /**
+   * Názov obchodu z fotky (súbor alebo adresa), alebo null.
+   * @param codeTop kde na výšku začína kód (0–1). Názov karty je nad ním, pod ním bývajú tlačidlá a letáky iných obchodov.
+   */
+  async read(source, codeTop) {
     const canvas = await draw(source);
     const isScreenshot = canvas.height > canvas.width * 1.7;
-    const rows = rowsAbove(canvas, isScreenshot);
+    const start = isScreenshot ? 0.045 : 0; // hodiny a stav batérie
+    if (codeTop > start + 0.05) {
+      const name = await this.#nameIn(canvas, start, codeTop - 0.01, isScreenshot);
+      // Na screenshote radšej nič ako názov z letáka, na fotke kartičky môže byť názov aj pod kódom.
+      if (name || isScreenshot) return name;
+    } else if (isScreenshot) {
+      const name = await this.#nameIn(canvas, start, 0.3, isScreenshot, true);
+      if (name) return name;
+    }
+    return this.#nameIn(canvas, start, isScreenshot ? 0.65 : 1, isScreenshot);
+  }
+
+  /** Názov v páse obrázka od top po bottom (0–1). */
+  async #nameIn(whole, top, bottom, isScreenshot, onlyKnown = false) {
+    const y0 = Math.round(whole.height * top);
+    const canvas = document.createElement('canvas');
+    canvas.width = whole.width;
+    canvas.height = Math.round(whole.height * bottom) - y0;
+    canvas.getContext('2d').drawImage(whole, 0, -y0);
+    const rows = textLines(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height));
     const logo = logoIn(rows);
     if (logo) return nameOfLogo(logo);
-    const lines = await this.lines(canvas, SPARSE);
-    return knownName(lines) ?? await this.#oneByOne(rows, canvas.width) ?? guessName(lines, isScreenshot);
+    const lines = (await this.lines(canvas, SPARSE)).map((line) => ({ ...line, top: (y0 + line.top * canvas.height) / whole.height, height: line.height * canvas.height / whole.height }));
+    return knownName(lines) ?? await this.#oneByOne(rows, canvas.width) ?? (onlyKnown ? null : guessName(lines, isScreenshot));
   }
 
   /** Známy obchod v písme na farebnej ploche: riadok po riadku, bez pozadia. */
   async #oneByOne(rows, width) {
-    for (const line of rows.filter((row) => row.tall > width * 0.022 && row.x1 - row.x0 > row.tall * 1.1).slice(0, 8)) {
+    for (const line of rows.filter((row) => row.tall > width * 0.012 && row.x1 - row.x0 > row.tall * 1.1).slice(0, 12)) {
       const name = knownName(await this.lines(drawLine(line), LINE));
       if (name) return name;
     }
@@ -50,11 +72,13 @@ export class NameReader {
     if (this.#closed) { worker.terminate(); return []; }
     if (this.#mode !== mode) { await worker.setParameters({ tessedit_pageseg_mode: mode }); this.#mode = mode; }
     const { data } = await worker.recognize(canvas, {}, { text: false, blocks: true });
-    return (data.blocks ?? []).flatMap((block) => block.paragraphs).flatMap((paragraph) => paragraph.lines).map((line) => {
-      const words = line.words.filter((word) => word.confidence >= 50);
+    return (data.blocks ?? []).flatMap((block) => block.paragraphs).flatMap((paragraph) => paragraph.lines).flatMap(parts).map((part) => {
+      const words = part.filter((word) => word.confidence >= 50);
+      const y0 = Math.min(...words.map((word) => word.bbox.y0));
+      const y1 = Math.max(...words.map((word) => word.bbox.y1));
       return {
         text: words.map((word) => word.text).join(' '), confidence: words.length ? Math.min(...words.map((word) => word.confidence)) : 0,
-        top: line.bbox.y0 / canvas.height, height: (line.bbox.y1 - line.bbox.y0) / canvas.height,
+        top: y0 / canvas.height, height: (y1 - y0) / canvas.height,
       };
     }).filter((line) => line.text);
   }
@@ -63,11 +87,15 @@ export class NameReader {
   close() { this.#closed = true; this.#worker?.then((worker) => worker.terminate()).catch(() => {}); }
 }
 
-/** Riadky písma v časti, kde býva logo: pod stavovým riadkom a nie úplne dole. */
-function rowsAbove(canvas, isScreenshot) {
-  const top = Math.round(canvas.height * (isScreenshot ? 0.045 : 0));
-  const bottom = Math.round(canvas.height * (isScreenshot ? 0.65 : 1));
-  return textLines(canvas.getContext('2d').getImageData(0, top, canvas.width, bottom - top));
+/** Rozdelí riadok tam, kde je medzi slovami veľká medzera: logo, názov a tlačidlo vedľa seba. */
+function parts(line) {
+  const all = [];
+  for (const word of line.words) {
+    const last = all.at(-1)?.at(-1);
+    const height = last && Math.max(last.bbox.y1 - last.bbox.y0, word.bbox.y1 - word.bbox.y0);
+    if (last && word.bbox.x0 - last.bbox.x1 < height * 0.8) all.at(-1).push(word); else all.push([word]);
+  }
+  return all;
 }
 
 /** Značka, ktorej sa niektorý riadok podobá najviac, alebo null. */

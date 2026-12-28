@@ -387,7 +387,13 @@ export function decodeRow(row) {
 }
 
 /** Hľadá kód v obraze RGBA vodorovne aj zvislo. Výsledok musí potvrdiť viac riadkov. */
-export function decodeImage({ data, width, height }, lines = 24) {
+export function decodeImage(image, lines = 24) {
+  const found = findBars(image, lines);
+  return found && { text: found.text, kind: found.kind };
+}
+
+/** Ako decodeImage, navyše top: kde na výšku kód začína, od 0 do 1. Pri kóde na boku chýba. */
+export function findBars({ data, width, height }, lines = 24) {
   const votes = new Map();
   const scan = (length, across, offset, stride) => {
     for (let n = 0; n < lines; n++) {
@@ -405,9 +411,12 @@ export function decodeImage({ data, width, height }, lines = 24) {
       const key = `${found.kind}:${found.text}`;
       const count = (votes.get(key) ?? 0) + 1;
       votes.set(key, count);
-      if (count >= 2) return found;
+      if (count >= 2) return { ...found, at: (n - 1) / lines };
     }
     return null;
   };
-  return scan(width, height, (y) => y * width * 4, 4) ?? scan(height, width, (x) => x * 4, width * 4);
+  const across = scan(width, height, (y) => y * width * 4, 4);
+  if (across) return { text: across.text, kind: across.kind, top: Math.max(0, across.at) };
+  const along = scan(height, width, (x) => x * 4, width * 4);
+  return along && { text: along.text, kind: along.kind };
 }
