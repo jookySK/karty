@@ -4,6 +4,8 @@ import { decodeQR } from './qr.js';
 import { logoFor } from './logos.js';
 import { NameReader } from './ocr.js';
 
+const VERSION = 11; // rovnaké číslo ako CACHE v sw.js
+
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
 let photo = null; // adresa fotky, z ktorej je draft, aby sa z nej dal opísať názov
@@ -113,6 +115,8 @@ addEventListener('popstate', render);
 // Zmena v inom okne tej istej aplikácie.
 addEventListener('storage', (event) => { if (event.key === store.key) { store.reload(); if (!location.hash.match(/upravit|nova|pridat|hromadne/)) render(); } });
 
+let newVersion = false; // stiahnutá nová verzia čaká, kým sa nič neupravuje
+
 function render() {
   cleanup();
   cleanup = () => {};
@@ -126,7 +130,7 @@ function render() {
   else if (section === 'pridat') view = scannerView();
   else if (section === 'nova') view = editorView(draft ?? emptyCard(), true);
   else if (section === 'hromadne' && chosen) view = batchView(chosen);
-  else view = homeView();
+  else { if (newVersion) { location.reload(); return; } view = homeView(); }
   if (section !== 'hromadne') chosen = null;
   if (section !== 'nova') { draft = null; if (photo) URL.revokeObjectURL(photo); photo = null; }
   app.replaceChildren(view);
@@ -250,7 +254,7 @@ function backupView(refresh) {
   const when = time && new Date(time).toLocaleDateString('sk-SK', { day: 'numeric', month: 'long', year: 'numeric' });
   const text = !time ? 'Zatiaľ bez zálohy.' : `Posledná záloha: ${when}.${isBackedUp() ? '' : ' Odvtedy sa karty zmenili.'}`;
   return h('section', {}, h('h2', {}, 'Záloha'), h('p', { className: 'dim small' }, text),
-    h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh)), ...restoreButton('Obnoviť')));
+    h('div', { className: 'pair' }, wideButton(null, 'Zálohovať', () => backUp(refresh)), ...restoreButton('Obnoviť')), h('p', { className: 'dim small' }, `Verzia ${VERSION}`));
 }
 
 function results() {
@@ -355,11 +359,11 @@ function editorView(original, isNew) {
     name.addEventListener('input', () => { touched = true; });
     onLeave(() => { active = false; reader.close(); });
     reading.textContent = 'Čítam názov z obrázka…';
-    reader.read(photo).catch(() => null).then((found) => {
+    reader.read(photo).catch(() => undefined).then((found) => {
       reader.close();
       if (!active) return;
       if (touched) { reading.textContent = 'Obrázok, z ktorého je kód:'; return; }
-      reading.textContent = found ? 'Názov sme prečítali z obrázka. Skontroluj ho.' : 'Názov sme na obrázku nenašli. Opíš ho podľa neho.';
+      reading.textContent = found ? 'Názov sme prečítali z obrázka. Skontroluj ho.' : found === undefined ? 'Čítanie názvov sa nepodarilo spustiť. Skontroluj pripojenie, alebo názov opíš.' : 'Názov sme na obrázku nenašli. Opíš ho podľa neho.';
       if (found) { name.value = found; update(); }
     });
   }
@@ -542,6 +546,7 @@ function batchView(files) {
   const reader = new NameReader();
   const unnamed = []; // karty, ktorým ešte skúsime prečítať názov: { file, card, fill }
   let guessed = false;
+  let broken = false; // čítačka sa nespustila
   onLeave(() => { active = false; reader.close(); urls.forEach((url) => URL.revokeObjectURL(url)); });
 
   const status = h('p', { className: 'hint', role: 'status' });
@@ -558,7 +563,7 @@ function batchView(files) {
     const waiting = unnamed.filter((item) => !item.card.name && cards.includes(item.card)).length;
     if (waiting) { status.textContent = `Čítam názvy obchodov. ${missingLabel(waiting)}…`; return; }
     const text = !cards.length ? 'Niet čo uložiť. Vyber iné fotky alebo zadaj číslo ručne.'
-      : missing ? `${missingLabel(missing)}. Pomôže ti obrázok, ťuknutím sa zväčší.` : wrong ? 'Skontroluj čísla kariet.' : `Na uloženie: ${countLabel(cards.length)}.${guessed ? ' Skontroluj názvy, prečítali sme ich z fotiek.' : ''}`;
+      : missing ? `${missingLabel(missing)}. ${broken ? 'Čítanie názvov sa nepodarilo spustiť, skontroluj pripojenie. ' : ''}Pomôže ti obrázok, ťuknutím sa zväčší.` : wrong ? 'Skontroluj čísla kariet.' : `Na uloženie: ${countLabel(cards.length)}.${guessed ? ' Skontroluj názvy, prečítali sme ich z fotiek.' : ''}`;
     if (status.textContent !== text) status.textContent = text;
   };
   const thumbnail = (url) => (url ? h('button', { type: 'button', className: 'thumb', 'aria-label': 'Zväčšiť fotku', onclick: () => showPhoto(url) }, h('img', { src: url, alt: '' })) : h('span', { className: 'thumb' }));
@@ -638,7 +643,7 @@ function batchView(files) {
     naming = true;
     while (active && unnamed.length) {
       const [item] = unnamed;
-      const found = item.card.name || !cards.includes(item.card) ? null : await reader.read(item.file).catch(() => null);
+      const found = item.card.name || !cards.includes(item.card) ? null : await reader.read(item.file).catch(() => { broken = true; return null; });
       if (!active) return;
       unnamed.shift();
       item.fill(found);
@@ -689,4 +694,22 @@ async function codeFromPhoto(file) {
 }
 
 render();
-navigator.serviceWorker?.register('sw.js').catch(() => {});
+
+// Nová verzia sa prevezme sama: hneď na hlavnej obrazovke, inak po návrate na ňu.
+const worker = navigator.serviceWorker;
+if (worker) {
+  let checked = Date.now();
+  let hadVersion = Boolean(worker.controller);
+  worker.addEventListener('controllerchange', () => {
+    if (!hadVersion) { hadVersion = true; return; } // prvé otvorenie, nie je čo meniť
+    newVersion = true;
+    if (/^#?\/?$/.test(location.hash) && !query && !document.querySelector('dialog')) location.reload();
+  });
+  worker.register('sw.js', { updateViaCache: 'none' }).then((registration) => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || Date.now() - checked < 60000) return;
+      checked = Date.now();
+      registration.update().catch(() => {});
+    });
+  }).catch(() => {});
+}

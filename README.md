@@ -76,7 +76,7 @@ Potom otvor `http://localhost:8000`.
 | `logos.js`, `logos/` | logá podľa názvu obchodu |
 | `sw.js` | režim bez internetu |
 
-Pri každej zmene súborov zvýš verziu `CACHE` v `sw.js`, inak telefóny ostanú pri starej. Nové súbory pridaj aj do zoznamu `FILES`.
+Pri každej zmene súborov zvýš verziu `CACHE` v `sw.js` aj `VERSION` v `app.js`, inak telefóny ostanú pri starej. Nové súbory pridaj aj do zoznamu `FILES`.
 
 ## Logá
 
