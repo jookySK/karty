@@ -36,18 +36,13 @@ Na Androide aplikácia zatiaľ nebola vyskúšaná. Ak niečo nefunguje, založ 
 
 ## Záloha na iCloud jedným ťuknutím
 
-Na iPhone si raz vytvoríš skratku. Potom stačí v Kartách ťuknúť na **Zálohovať** a skratka uloží karty na iCloud Drive. Rovnaký návod je aj v aplikácii dole pod **Nastaviť zálohu na iCloud**.
+Na iPhone si raz pridáš hotovú skratku. Potom stačí v Kartách ťuknúť na **Zálohovať** a karty sa uložia na iCloud Drive.
 
-1. V appke **Skratky** vytvor novú skratku.
-2. Vyhľadaj akciu **Uložiť súbor** a ťukni na ňu.
-3. Podrž prst na modrom slove **Súbor** a vyber **Vstup skratky**.
-4. Ťukni na modrú šípku a vypni **Opýtať sa na miesto uloženia**.
-5. Do poľa **Podcesta** napíš `Karty.txt`.
-6. Zapni **Prepísať súbor, ak existuje**.
-7. Hore ťukni na názov skratky, zvoľ **Premenovať** a napíš `Karty`.
-8. V Kartách otvor **Nastaviť zálohu na iCloud** a ťukni na **Vyskúšať zálohu**. Keď sa Skratky opýtajú na povolenie, zvoľ **Vždy povoliť**.
+1. V Kartách ťukni dole na **Nastaviť zálohu na iCloud** a potom na **Pridať skratku**.
+2. V appke Skratky ju potvrď. Názov `Karty` nemeň.
+3. Vráť sa do Kariet a ťukni na **Vyskúšať zálohu**. Keď sa Skratky opýtajú na povolenie, zvoľ **Vždy povoliť** (Always Allow).
 
-Zálohu nájdeš v Súboroch na iCloud Drive, v priečinku Skratky. Obnovíš ju cez **Obnoviť**, stačí vybrať súbor Karty. Každá nová záloha prepíše predchádzajúcu, preto v novom telefóne karty najprv obnov.
+Zálohu nájdeš v Súboroch na iCloud Drive, v priečinku Skratky (Shortcuts). Obnovíš ju cez **Obnoviť**, stačí vybrať súbor Karty. Každá nová záloha prepíše predchádzajúcu, preto v novom telefóne karty najprv obnov.
 
 ## Prenos do iného telefónu
 

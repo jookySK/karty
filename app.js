@@ -1,10 +1,10 @@
 import { KINDS, encode, problem, guessKind, ridges, runs, findBars } from './codes.js';
-import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel, backupText, readBackup, missingCards, SHORTCUT, shortcutURL } from './store.js';
+import { CardStore, COLORS, cleanNumber, printedNumber, largeRows, countLabel, missingLabel, backupText, readBackup, missingCards, SHORTCUT_LINK, shortcutURL } from './store.js';
 import { findQR } from './qr.js';
 import { logoFor } from './logos.js';
 import { NameReader } from './ocr.js';
 
-const VERSION = 15; // rovnaké číslo ako CACHE v sw.js
+const VERSION = 16; // rovnaké číslo ako CACHE v sw.js
 
 const app = document.getElementById('app');
 const store = new CardStore(localStorage);
@@ -222,21 +222,16 @@ async function backFromShortcut() {
   if (!sent?.left || document.visibilityState !== 'visible') return;
   setBackupState({ sent: null });
   // Prvýkrát sa opýtame, potom skratke veríme. Keď zlyhá, chybu ukáže appka Skratky.
-  if (!shortcut && !await ask({ title: 'Uložila sa záloha?', text: 'V Súboroch na iCloud Drive má byť v priečinku Skratky súbor Karty.', action: 'Áno, uložila sa', cancel: 'Nie' })) return;
+  if (!shortcut && !await ask({ title: 'Uložila sa záloha?', text: 'V Súboroch na iCloud Drive má byť v priečinku Skratky (Shortcuts) súbor Karty.', action: 'Áno, uložila sa', cancel: 'Nie' })) return;
   setBackupState({ shortcut: true, signature: sent.signature, time: sent.time });
   if (location.hash === '#/zaloha') up('/'); else if (!/upravit|nova|pridat|hromadne/.test(location.hash)) render();
 }
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leftForShortcut(); else backFromShortcut(); });
 
 const STEPS = [
-  ['Ťukni dole na ', 'Otvoriť Skratky', '. Otvorí sa nová prázdna skratka.'],
-  ['Vyhľadaj akciu ', 'Uložiť súbor', ' a ťukni na ňu.'],
-  ['Podrž prst na modrom slove ', 'Súbor', ' a vyber Vstup skratky.'],
-  ['Ťukni na modrú šípku a vypni ', 'Opýtať sa na miesto uloženia', '.'],
-  ['Do poľa Podcesta napíš ', 'Karty.txt', '.'],
-  ['Zapni ', 'Prepísať súbor, ak existuje', '.'],
-  ['Hore ťukni na názov skratky, zvoľ Premenovať a napíš ', SHORTCUT, '.'],
-  ['Vráť sa sem a ťukni na ', 'Vyskúšať zálohu', '. Keď sa Skratky opýtajú na povolenie, zvoľ Vždy povoliť. Späť sa dostaneš ťuknutím na Karty vľavo hore.'],
+  ['Ťukni na ', 'Pridať skratku', ' a v appke Skratky ju potvrď. Názov Karty nemeň.'],
+  ['Vráť sa sem a ťukni na ', 'Vyskúšať zálohu', '. Keď sa Skratky opýtajú na povolenie, zvoľ Vždy povoliť (Always Allow).'],
+  ['V Súboroch na iCloud Drive skontroluj, či je v priečinku Skratky (Shortcuts) súbor ', 'Karty', '.'],
 ];
 
 function shortcutView() {
@@ -245,11 +240,11 @@ function shortcutView() {
     h('div', { className: 'bar' }, roundButton('back', 'Späť', () => up('/'))),
     h('h1', {}, 'Záloha na iCloud'),
     h('p', { className: 'dim' }, on ? 'Zapnutá. Po ťuknutí na Zálohovať uloží skratka karty na iCloud Drive, do súboru Karty v priečinku Skratky.'
-      : 'Raz si v appke Skratky vytvoríš skratku. Potom stačí ťuknúť na Zálohovať a karty sa uložia na iCloud Drive, bez vyberania priečinka.'),
+      : 'Raz si pridáš hotovú skratku. Potom stačí ťuknúť na Zálohovať a karty sa uložia na iCloud Drive, bez vyberania priečinka.'),
     h('div', { className: 'tip' }, h('strong', {}, 'Vždy sa uloží len posledná záloha'),
       h('span', { className: 'dim small' }, 'Nová prepíše predchádzajúcu. Ak máš v novom telefóne staršiu zálohu, najprv z nej karty obnov.')),
-    h('ol', { className: 'steps' }, STEPS.map(([before, bold, after]) => h('li', {}, before, h('strong', {}, bold), after))),
-    wideButton(null, 'Otvoriť Skratky', () => { location.href = 'shortcuts://create-shortcut'; }, on ? '' : 'prominent'),
+    !on && h('ol', { className: 'steps' }, STEPS.map(([before, bold, after]) => h('li', {}, before, h('strong', {}, bold), after))),
+    !on && h('a', { className: 'glass wide prominent', href: SHORTCUT_LINK, target: '_blank', rel: 'noopener' }, 'Pridať skratku'),
     store.cards.length > 0 && wideButton(null, 'Vyskúšať zálohu', backUpByShortcut),
     wideButton(null, 'Uložiť do súboru', () => backUpToFile(() => up('/'))),
     on && wideButton(null, 'Nepoužívať skratku', () => { setBackupState({ shortcut: false }); up('/'); })));

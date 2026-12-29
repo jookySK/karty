@@ -167,6 +167,8 @@ dialog.photo .shot { max-height: 70vh; margin-bottom: 12.8px; border-radius: 15p
 
 .small-button { min-height: 44px; padding: 0 17px; font-weight: 600; font-size: min(.95rem, 26px); }
 .pair { display: flex; flex-wrap: wrap; gap: 10.2px; margin-top: 8.5px; }
+a.wide { color: inherit; text-decoration: none; }
+a.prominent { color: #fff; }
 .pair + .wide { margin-top: 10.2px; }
 .steps { margin: 0; padding-left: 1.6em; display: grid; gap: 10.2px; }
 .steps li::marker { color: var(--dim); }
